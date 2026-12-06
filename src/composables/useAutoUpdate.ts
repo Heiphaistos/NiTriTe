@@ -38,6 +38,8 @@ function proposer(version: string, actuelle: string, notes: string): Promise<boo
 /** Version posee par l'installeur : chemin Tauri standard. */
 async function majInstallee(silencieux: boolean): Promise<boolean> {
   const update = await check();
+  // Signature post-quantique (ML-DSA-65) du manifeste : refus sans elle (voir pq_update.rs).
+  if (update) await invoke("update_verify_pq", { raw: update.rawJson });
   if (!update) {
     if (!silencieux) await message("Nitrite est a jour.", { title: "Mise a jour" });
     return false;

@@ -1,6 +1,6 @@
 [package]
 name = "nitrite"
-version = "8.235.0"
+version = "8.236.0"
 description = "Nitrite - Maintenance Informatique Professionnelle"
 authors = ["NiTriTe"]
 edition = "2021"
@@ -17,6 +17,8 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Signature post-quantique ML-DSA-65 des mises à jour (pq_update.rs)
+fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-65"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-shell = "2"
 tauri-plugin-fs = "2"
@@ -84,4 +86,5 @@ codegen-units = 1
 opt-level = "s"
 panic = "abort"
 
-
+[dev-dependencies]
+fips204 = { version = "0.4", default-features = false, features = ["default-rng", "ml-dsa-65"] }

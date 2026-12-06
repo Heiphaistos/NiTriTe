@@ -133,6 +133,11 @@ pub async fn portable_maj_verifier() -> Result<Option<MajPortable>, String> {
         return Ok(None);
     }
 
+    // Signature post-quantique (ML-DSA-65) du manifeste entier, en plus de la signature minisign du binaire.
+    let brut: serde_json::Value =
+        serde_json::from_str(&texte).map_err(|e| format!("manifeste illisible : {e}"))?;
+    crate::pq_update::verify_manifest(&brut).map_err(|e| format!("mise a jour refusee : {e}"))?;
+
     let plateforme = manifeste
         .platforms
         .get("windows-x86_64")

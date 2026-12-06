@@ -1,3 +1,4 @@
+mod pq_update;
 pub mod error;
 pub mod state;
 pub mod system;
@@ -132,6 +133,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
+            crate::pq_update::update_verify_pq,
             // Systeme
             get_system_info,
             get_platform_info,

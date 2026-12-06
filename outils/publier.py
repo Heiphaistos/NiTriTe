@@ -237,6 +237,12 @@ def etape_canal(v, notes):
     with io.open(os.path.join(prep, "latest-portable.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(manifeste(v, "%s/%s" % (BASE_URL, nom_port), sig_port, notes))
 
+    # Seconde signature, post-quantique (ML-DSA-65) : champ pq_signature des deux manifestes. Les clients exigent minisign ET ML-DSA.
+    cle_pq = os.environ.get("UPDATE_SIGNING_KEY_PQ") or io.open("D:/MDP/nitrite-pq-update.sk.b64", encoding="utf-8").read()
+    for m in ("latest.json", "latest-portable.json"):
+        executer([outil("node"), "D:/Projet/outils/pq-update/sign-update-pq.mjs", "nitrite", "manifest", os.path.join(prep, m)],
+                 env=dict(os.environ, UPDATE_SIGNING_KEY_PQ=cle_pq.strip()))
+
     print("  empreinte du binaire portable : %s..." % sha256(cible_port)[:16])
     print("[canal] televersement vers %s:%s" % (VPS, VPS_DIR))
     fichiers = [os.path.join(prep, n) for n in sorted(os.listdir(prep))]
