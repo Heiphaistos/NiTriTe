@@ -582,6 +582,15 @@ const SEARCH_INDEX: SearchEntry[] = [
     keywords: ["clone", "clonage", "image", "disque", "migration", "copier", "backup", "wbadmin", "robocopy", "transfert"],
   },
   {
+    id: "toolbox",
+    label: "Outils Windows",
+    description: "Gros dossiers, doublons, réparation des extensions .exe/.bat/.reg",
+    route: "/toolbox",
+    section: "Avancé",
+    type: "page",
+    keywords: ["doublons", "duplicate", "gros", "dossiers", "espace", "extension", "exe", "association", "regedit", "taskmgr", "bloque"],
+  },
+  {
     id: "data-recovery",
     label: "Récupération Données",
     description: "Récupérer fichiers supprimés, VSS, corbeille",

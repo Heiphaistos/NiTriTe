@@ -2,5 +2,9 @@
 //! Chaque outil vit dans son fichier (≤ 500 lignes) ; ce module ne fait que les exposer.
 pub mod duplicates;
 pub mod ext_fixer;
+#[cfg(windows)]
+pub mod netapi;
+#[cfg(windows)]
+pub mod user_manager;
 pub mod heavy_folders;
 pub(crate) mod util;
