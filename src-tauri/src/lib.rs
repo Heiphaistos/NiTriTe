@@ -343,6 +343,10 @@ pub fn run() {
             get_smart_info,
             // Nouveaux onglets diagnostics
             system::accounts::get_user_accounts,
+            system::profile_fix::list_windows_profiles,
+            system::profile_fix::repair_windows_profile,
+            system::profile_fix::list_profile_fix_reports,
+            system::profile_fix::rollback_windows_profile,
             system::firewall_rules::get_firewall_rules,
             system::shares::get_network_shares,
             system::registry_persist::get_registry_persistence,
