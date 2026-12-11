@@ -18,3 +18,23 @@ pub fn run(cmd: &str, args: &[&str]) -> Result<(i32, String), NiTriTeError> {
     let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     Ok((o.status.code().unwrap_or(-1), text))
 }
+
+/// Exécute un script PowerShell (sans profil, sans fenêtre) et renvoie sa sortie JSON.
+/// Le script doit se terminer par `| ConvertTo-Json -Compress` (ou ne rien afficher).
+pub fn ps_json(script: &str) -> Result<serde_json::Value, NiTriTeError> {
+    let wrapped = format!(
+        "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; {script}"
+    );
+    let (code, out) = run("powershell", &["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &wrapped])?;
+    if code != 0 {
+        return Err(err(format!("PowerShell : {}", out.lines().next().unwrap_or("erreur"))));
+    }
+    let t = out.trim();
+    if t.is_empty() { return Ok(serde_json::Value::Null); }
+    serde_json::from_str(t).map_err(|e| err(format!("sortie PowerShell illisible : {e}")))
+}
+
+/// Identifiant d'update Windows (GUID) : refuse tout ce qui pourrait être injecté dans un script.
+pub fn is_guid(s: &str) -> bool {
+    s.len() == 36 && s.chars().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() })
+}

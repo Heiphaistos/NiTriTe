@@ -1,5 +1,6 @@
 //! toolbox — petits outils Windows (gros dossiers, doublons, réparation d'extensions…).
 //! Chaque outil vit dans son fichier (≤ 500 lignes) ; ce module ne fait que les exposer.
+pub mod devices;
 pub mod duplicates;
 pub mod ext_fixer;
 #[cfg(windows)]
@@ -7,4 +8,5 @@ pub mod netapi;
 #[cfg(windows)]
 pub mod user_manager;
 pub mod heavy_folders;
+pub mod wau;
 pub(crate) mod util;
