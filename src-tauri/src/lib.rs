@@ -343,6 +343,11 @@ pub fn run() {
             get_smart_info,
             // Nouveaux onglets diagnostics
             system::accounts::get_user_accounts,
+            system::toolbox::heavy_folders::scan_heavy_folders,
+            system::toolbox::duplicates::find_duplicate_files,
+            system::toolbox::duplicates::delete_duplicate_files,
+            system::toolbox::ext_fixer::fix_file_association,
+            system::toolbox::ext_fixer::unlock_windows_tools,
             system::profile_fix::list_windows_profiles,
             system::profile_fix::repair_windows_profile,
             system::profile_fix::list_profile_fix_reports,

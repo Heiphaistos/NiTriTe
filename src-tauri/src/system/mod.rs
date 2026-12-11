@@ -45,6 +45,7 @@ pub mod winpe;
 pub mod winpe_disques;
 pub mod sam_editor;
 pub mod profile_fix;
+pub mod toolbox;
 pub mod activation;
 pub mod sensors;
 pub mod dll_scanner;

@@ -1,0 +1,6 @@
+//! toolbox — petits outils Windows (gros dossiers, doublons, réparation d'extensions…).
+//! Chaque outil vit dans son fichier (≤ 500 lignes) ; ce module ne fait que les exposer.
+pub mod duplicates;
+pub mod ext_fixer;
+pub mod heavy_folders;
+pub(crate) mod util;
