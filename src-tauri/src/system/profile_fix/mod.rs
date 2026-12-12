@@ -5,7 +5,7 @@
 //! l'ancien profil est mis de côté, Windows en recrée un neuf, les données sont recopiées.
 //! Tout est réversible via `rollback_profile_fix` tant que l'ancien dossier existe.
 
-mod repair;
+pub(crate) mod repair;
 
 use serde::{Deserialize, Serialize};
 use crate::error::NiTriTeError;

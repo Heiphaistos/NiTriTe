@@ -21,7 +21,7 @@ fn err(msg: impl Into<String>) -> NiTriTeError {
     NiTriTeError::System(msg.into())
 }
 
-fn store_dir() -> PathBuf {
+pub(crate) fn store_dir() -> PathBuf {
     PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into()))
         .join("NiTriTe")
         .join("profile-fix")
@@ -44,13 +44,13 @@ fn run(cmd: &str, args: &[&str]) -> Result<(i32, String), NiTriTeError> {
 
 struct Journal<'a> {
     log: Vec<String>,
-    window: &'a tauri::Window,
+    progress: &'a mut dyn FnMut(&str),
 }
 impl Journal<'_> {
     fn step(&mut self, msg: impl Into<String>) {
         let m = msg.into();
         tracing::info!("[profile_fix] {m}");
-        let _ = self.window.emit("profile-fix-progress", &m);
+        (self.progress)(&m);
         self.log.push(format!("[{}] {m}", chrono::Local::now().format("%H:%M:%S")));
     }
 }
@@ -63,8 +63,13 @@ fn excluded_dirs(opts: &RepairOptions) -> Vec<&'static str> {
     v
 }
 
-#[cfg(windows)]
+/// Version Tauri : relaie la progression à l'interface.
 pub fn repair_profile(opts: &RepairOptions, window: &tauri::Window) -> Result<RepairReport, NiTriTeError> {
+    repair_profile_with(opts, &mut |m| { let _ = window.emit("profile-fix-progress", m); })
+}
+
+#[cfg(windows)]
+pub fn repair_profile_with(opts: &RepairOptions, progress: &mut dyn FnMut(&str)) -> Result<RepairReport, NiTriTeError> {
     use winreg::{enums::*, RegKey};
     if !valid_sid(&opts.sid) {
         return Err(err("SID invalide"));
@@ -95,7 +100,7 @@ pub fn repair_profile(opts: &RepairOptions, window: &tauri::Window) -> Result<Re
     std::fs::create_dir_all(&store)?;
     let reg_backup = store.join("ProfileList-key.reg");
     let bak_dir = old_dir.with_file_name(format!("{name}.nitrite-bak-{id}"));
-    let mut j = Journal { log: vec![], window };
+    let mut j = Journal { log: vec![], progress };
 
     j.step("1/6 Sauvegarde de la clé ProfileList (.reg)");
     let key = format!(r"HKLM\{PROFILE_LIST}\{}", opts.sid);
@@ -165,12 +170,12 @@ pub fn repair_profile(opts: &RepairOptions, window: &tauri::Window) -> Result<Re
 }
 
 #[cfg(not(windows))]
-pub fn repair_profile(_: &RepairOptions, _: &tauri::Window) -> Result<RepairReport, NiTriTeError> {
+pub fn repair_profile_with(_: &RepairOptions, _: &mut dyn FnMut(&str)) -> Result<RepairReport, NiTriTeError> {
     Err(err("Windows uniquement"))
 }
 
 #[cfg(windows)]
-fn create_profile(sid: &str, user: &str) -> Result<PathBuf, String> {
+pub(crate) fn create_profile(sid: &str, user: &str) -> Result<PathBuf, String> {
     let w = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let (sid_w, user_w) = (w(sid), w(user));
     let mut buf = vec![0u16; 520];

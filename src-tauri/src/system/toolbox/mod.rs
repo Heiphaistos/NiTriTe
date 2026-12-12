@@ -10,3 +10,5 @@ pub mod user_manager;
 pub mod heavy_folders;
 pub mod wau;
 pub(crate) mod util;
+#[cfg(all(test, windows))]
+mod sandbox_tests;

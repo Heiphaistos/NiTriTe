@@ -38,3 +38,9 @@ pub fn ps_json(script: &str) -> Result<serde_json::Value, NiTriTeError> {
 pub fn is_guid(s: &str) -> bool {
     s.len() == 36 && s.chars().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() })
 }
+
+/// Garde-fou des tests destructifs : ils ne tournent QUE dans Windows Sandbox (compte WDAGUtilityAccount).
+pub fn sandbox_only() {
+    let u = std::env::var("USERNAME").unwrap_or_default();
+    assert!(u.eq_ignore_ascii_case("WDAGUtilityAccount"), "test destructif refusé hors Windows Sandbox (utilisateur : {u})");
+}
