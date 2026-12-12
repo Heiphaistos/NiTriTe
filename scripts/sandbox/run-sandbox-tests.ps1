@@ -12,7 +12,7 @@ $wsb = Join-Path $Work 'test.wsb'
 <Configuration>
   <VGpu>Disable</VGpu>
   <Networking>Disable</Networking>
-  <MemoryInMB>4096</MemoryInMB>
+  <MemoryInMB>3072</MemoryInMB>
   <MappedFolders>
     <MappedFolder><HostFolder>$in</HostFolder><SandboxFolder>C:\in</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
     <MappedFolder><HostFolder>$out</HostFolder><SandboxFolder>C:\out</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
