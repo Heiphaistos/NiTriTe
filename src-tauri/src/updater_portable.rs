@@ -182,6 +182,14 @@ fn verifier_signature(octets: &[u8], signature_b64: &str) -> Result<(), String> 
 /// declenche par l'appelant.
 #[tauri::command]
 pub async fn portable_maj_appliquer(maj: MajPortable) -> Result<(), String> {
+    // L'url et la signature venues de l'interface ne sont pas crues : on relit le manifeste
+    // (signature post-quantique + version plus recente que l'app) et on prend ses valeurs.
+    // Sinon une ancienne version signee (faille connue) pourrait etre reinstallee.
+    let maj = match portable_maj_verifier().await? {
+        Some(m) if m.version == maj.version => m,
+        Some(_) => return Err("le manifeste a change, relance la recherche de mise a jour".into()),
+        None => return Err("aucune mise a jour plus recente disponible".into()),
+    };
     // 280 s : juste sous les 300 s accordes par useAutoUpdate.ts.
     let reponse = client(Duration::from_secs(280))
         .await?
