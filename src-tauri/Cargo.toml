@@ -18,7 +18,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # Signature post-quantique ML-DSA-65 des mises à jour (pq_update.rs)
-fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-65"] }
+fips204 = { version = "0.5", default-features = false, features = ["ml-dsa-65"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-shell = "2"
 tauri-plugin-fs = "2"
@@ -87,4 +87,4 @@ opt-level = "s"
 panic = "abort"
 
 [dev-dependencies]
-fips204 = { version = "0.4", default-features = false, features = ["default-rng", "ml-dsa-65"] }
+fips204 = { version = "0.5", default-features = false, features = ["default-rng", "ml-dsa-65"] }
