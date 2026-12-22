@@ -445,7 +445,7 @@ pub async fn reset_user_password(windows_dir: String, username: String, new_pass
 // ── Effacement disque ────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn disk_wipe(disk_index: u32, method: String) -> Result<RepairResult, NiTriTeError> {
+pub async fn disk_wipe(app: tauri::AppHandle, disk_index: u32, method: String) -> Result<RepairResult, NiTriTeError> {
     // Refus catégorique du disque 0 (disque système en WinPE)
     if disk_index == 0 {
         return Err(NiTriTeError::System(
@@ -466,6 +466,7 @@ pub async fn disk_wipe(disk_index: u32, method: String) -> Result<RepairResult, 
                 Err(e) => return Err(NiTriTeError::System(format!(
                     "Effacement refusé : impossible de vérifier le disque système ({e})."))),
             }
+            crate::confirmer_destruction(&app, &format!("Effacer ENTIÈREMENT le disque {disk_index} (diskpart clean{}) ?", if method == "secure" { " all" } else { "" }))?;
             // method: "quick" = clean, "secure" = clean all (zeros)
             let diskpart_cmd = if method == "secure" {
                 format!("select disk {}\nclean all\n", disk_index)

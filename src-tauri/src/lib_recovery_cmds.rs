@@ -217,9 +217,27 @@ async fn get_partition_list() -> Result<Vec<system::partition::PartitionDetail>,
         .map_err(|e| NiTriTeError::System(e.to_string()))
 }
 
+/// Confirmation native côté Rust avant toute opération qui détruit des données sur un disque :
+/// la confirmation de l'interface seule ne suffit pas (une page compromise appellerait la commande directement).
+/// À appeler hors du thread principal (dans spawn_blocking).
+pub(crate) fn confirmer_destruction(app: &tauri::AppHandle, quoi: &str) -> Result<(), NiTriTeError> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let ok = app
+        .dialog()
+        .message(format!("{quoi}\n\nLes données concernées seront DÉFINITIVEMENT perdues. Vérifiez le disque avant de continuer."))
+        .title("NiTriTe — opération destructive sur un disque")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom("Oui, je confirme".into(), "Annuler".into()))
+        .blocking_show();
+    if ok { Ok(()) } else { Err(NiTriTeError::CommandDenied("Opération annulée par l'utilisateur".into())) }
+}
+
 #[tauri::command]
-async fn format_partition_cmd(letter: String, fs: String, label: String, expected_disk_id: Option<String>) -> Result<String, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::partition::format_partition(letter, fs, label, expected_disk_id))
+async fn format_partition_cmd(app: tauri::AppHandle, letter: String, fs: String, label: String, expected_disk_id: Option<String>) -> Result<String, NiTriTeError> {
+    tokio::task::spawn_blocking(move || {
+        confirmer_destruction(&app, &format!("Formater le volume {letter}: en {fs} ?")).map_err(|e| e.to_string())?;
+        system::partition::format_partition(letter, fs, label, expected_disk_id)
+    })
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))?
         .map_err(NiTriTeError::System)
@@ -242,16 +260,22 @@ async fn create_partition_cmd(disk_index: u32, size_mb: Option<u32>, expected_di
 }
 
 #[tauri::command]
-async fn delete_partition_cmd(disk_index: u32, part_index: u32, expected_disk_id: Option<String>) -> Result<String, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::partition::delete_partition(disk_index, part_index, expected_disk_id))
+async fn delete_partition_cmd(app: tauri::AppHandle, disk_index: u32, part_index: u32, expected_disk_id: Option<String>) -> Result<String, NiTriTeError> {
+    tokio::task::spawn_blocking(move || {
+        confirmer_destruction(&app, &format!("Supprimer la partition {part_index} du disque {disk_index} ?")).map_err(|e| e.to_string())?;
+        system::partition::delete_partition(disk_index, part_index, expected_disk_id)
+    })
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))?
         .map_err(NiTriTeError::System)
 }
 
 #[tauri::command]
-async fn initialize_disk_cmd(disk_index: u32, style: String, expected_disk_id: Option<String>) -> Result<String, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::partition::initialize_disk(disk_index, style, expected_disk_id))
+async fn initialize_disk_cmd(app: tauri::AppHandle, disk_index: u32, style: String, expected_disk_id: Option<String>) -> Result<String, NiTriTeError> {
+    tokio::task::spawn_blocking(move || {
+        confirmer_destruction(&app, &format!("Initialiser le disque {disk_index} en {style} ?")).map_err(|e| e.to_string())?;
+        system::partition::initialize_disk(disk_index, style, expected_disk_id)
+    })
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))?
         .map_err(NiTriTeError::System)
@@ -355,12 +379,14 @@ async fn get_partition_resize_limits_cmd(
 
 #[tauri::command]
 async fn resize_partition_cmd(
+    app: tauri::AppHandle,
     disk_index: u32,
     part_index: u32,
     new_size_mb: u64,
     expected_disk_id: Option<String>,
 ) -> Result<String, NiTriTeError> {
     tokio::task::spawn_blocking(move || {
+        confirmer_destruction(&app, &format!("Redimensionner la partition {part_index} du disque {disk_index} à {new_size_mb} Mo ?")).map_err(|e| e.to_string())?;
         system::partition::resize_partition_ps(disk_index, part_index, new_size_mb, expected_disk_id)
     })
     .await
@@ -377,8 +403,11 @@ async fn backup_mbr_cmd(disk_index: u32, output_path: String) -> Result<String, 
 }
 
 #[tauri::command]
-async fn restore_mbr_cmd(disk_index: u32, mbr_path: String, expected_disk_id: Option<String>) -> Result<String, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::partition::restore_mbr(disk_index, mbr_path, expected_disk_id))
+async fn restore_mbr_cmd(app: tauri::AppHandle, disk_index: u32, mbr_path: String, expected_disk_id: Option<String>) -> Result<String, NiTriTeError> {
+    tokio::task::spawn_blocking(move || {
+        confirmer_destruction(&app, &format!("Réécrire le secteur de démarrage (MBR) du disque {disk_index} ?")).map_err(|e| e.to_string())?;
+        system::partition::restore_mbr(disk_index, mbr_path, expected_disk_id)
+    })
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))?
         .map_err(NiTriTeError::System)

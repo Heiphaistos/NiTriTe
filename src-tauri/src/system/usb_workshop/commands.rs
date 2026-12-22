@@ -38,8 +38,18 @@ pub async fn usb_ws_media_preview(payload: Value) -> Res<Value> {
 }
 
 #[tauri::command]
-pub async fn usb_ws_media_run(payload: Value) -> Res<Value> {
-    blocking(move || media::run(&payload)).await
+pub async fn usb_ws_media_run(app: tauri::AppHandle, payload: Value) -> Res<Value> {
+    blocking(move || {
+        // Effacement de la clé : confirmation native côté Rust (le jeton de l'aperçu est lisible par la page).
+        let plan = media::preview(payload["operation"].as_str().unwrap_or(""), &payload)?;
+        if plan.erases {
+            let d = &plan.device;
+            crate::confirmer_destruction(&app, &format!("Effacer la clé USB n°{} « {} » ({} Go) ?", d.number, d.name, d.size / 1_000_000_000))
+                .map_err(|e| e.to_string())?;
+        }
+        media::run(&payload)
+    })
+    .await
 }
 
 /// Exporte un rapport texte vers le fichier .txt choisi par la boîte de dialogue.
