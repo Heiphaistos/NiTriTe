@@ -636,23 +636,28 @@ try {
     # NiTriTe tourne en administrateur : `irm get.scoop.sh | iex` s'arrête alors
     # (« Running the installer as administrator is disabled ») avec un code 0,
     # d'où un faux succès. Installeur téléchargé puis lancé avec -RunAsAdmin.
-    $f = Join-Path $env:TEMP 'nitrite-install-scoop.ps1'
-    Invoke-RestMethod -Uri 'https://get.scoop.sh' -OutFile $f -ErrorAction Stop
-    & $f -RunAsAdmin
-    Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+    # Dossier réservé aux administrateurs (TEMP de l'utilisateur modifiable : script remplaçable avant exécution).
+    $d = Join-Path $env:ProgramData ('NiTriTe-scoop-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $d -ErrorAction Stop | Out-Null
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity; $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in 'S-1-5-18','S-1-5-32-544') { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))) }
+    Set-Acl -LiteralPath $d -AclObject $acl
+    $f = Join-Path $d 'install-scoop.ps1'
+    try {
+        Invoke-RestMethod -Uri 'https://get.scoop.sh' -OutFile $f -ErrorAction Stop
+        & $f -RunAsAdmin
+    } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     if (-not (Test-Path (Join-Path $env:USERPROFILE 'scoop\shims\scoop.ps1'))) { throw 'Scoop non installé (voir le journal ci-dessus)' }
     Write-Output 'Scoop installé !'
 } catch { Write-Output $_.Exception.Message; exit 1 }
 "#,
-                "chocolatey" => r#"
-try {
-    Set-ExecutionPolicy Bypass -Scope Process -Force -ErrorAction Stop
-    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
-    Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
-    if (-not (Test-Path (Join-Path $env:ProgramData 'chocolatey\bin\choco.exe'))) { throw 'Chocolatey non installé (voir le journal ci-dessus)' }
-    Write-Output 'Chocolatey installé !'
-} catch { Write-Output $_.Exception.Message; exit 1 }
-"#,
+                "chocolatey" => {
+                    // Même chemin que l'installeur de logiciels : script téléchargé dans un dossier réservé aux
+                    // administrateurs, signature Authenticode Chocolatey vérifiée avant exécution (plus d'iex).
+                    let r = crate::installer::chocolatey::bootstrap_chocolatey().map(|_| "Chocolatey installé !".to_string()).map_err(|e| e.to_string());
+                    let _ = window.emit("pkg-manager-install-done", r.as_ref().unwrap_or_else(|e| e));
+                    return r;
+                }
                 "winget" => {
                     // Winget s'installe via le Microsoft Store / App Installer
                     let _ = std::process::Command::new("cmd")
