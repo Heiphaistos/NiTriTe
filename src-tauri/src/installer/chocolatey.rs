@@ -127,12 +127,11 @@ pub fn bootstrap_chocolatey() -> Result<(), NiTriTeError> {
         Set-ExecutionPolicy Bypass -Scope Process -Force; \
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; \
         $d = Join-Path $env:ProgramData ('NiTriTe-choco-' + [guid]::NewGuid().ToString('N')); \
-        New-Item -ItemType Directory -Path $d | Out-Null; \
         $acl = New-Object System.Security.AccessControl.DirectorySecurity; $acl.SetAccessRuleProtection($true, $false); \
         foreach ($sid in 'S-1-5-18','S-1-5-32-544') { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))) }; \
-        Set-Acl -LiteralPath $d -AclObject $acl; \
         $f = Join-Path $d 'install.ps1'; \
         try { \
+          [void][System.IO.Directory]::CreateDirectory($d, $acl); \
           Invoke-WebRequest -UseBasicParsing 'https://community.chocolatey.org/install.ps1' -OutFile $f; \
           $sig = Get-AuthenticodeSignature -LiteralPath $f; \
           if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Chocolatey Software, Inc') { throw 'Signature du script Chocolatey invalide : installation refusée' }; \

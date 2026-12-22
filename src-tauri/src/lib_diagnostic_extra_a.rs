@@ -638,12 +638,11 @@ try {
     # d'où un faux succès. Installeur téléchargé puis lancé avec -RunAsAdmin.
     # Dossier réservé aux administrateurs (TEMP de l'utilisateur modifiable : script remplaçable avant exécution).
     $d = Join-Path $env:ProgramData ('NiTriTe-scoop-' + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $d -ErrorAction Stop | Out-Null
     $acl = New-Object System.Security.AccessControl.DirectorySecurity; $acl.SetAccessRuleProtection($true, $false)
     foreach ($sid in 'S-1-5-18','S-1-5-32-544') { $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))) }
-    Set-Acl -LiteralPath $d -AclObject $acl
     $f = Join-Path $d 'install-scoop.ps1'
     try {
+        [void][System.IO.Directory]::CreateDirectory($d, $acl)  # créé directement avec ses droits restreints
         Invoke-RestMethod -Uri 'https://get.scoop.sh' -OutFile $f -ErrorAction Stop
         & $f -RunAsAdmin
     } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
