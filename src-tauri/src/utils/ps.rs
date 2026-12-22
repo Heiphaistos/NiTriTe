@@ -114,3 +114,32 @@ mod tests {
         assert_eq!(result.unwrap(), "ok");
     }
 }
+
+/// Échappe un texte pour une chaîne PowerShell entre apostrophes : PowerShell traite aussi
+/// ‘ ’ ‚ ‛ (U+2018 à U+201B) comme des apostrophes, il faut les doubler toutes (sinon un nom
+/// de valeur `x’; code ;‘` sort de la chaîne et s'exécute en admin).
+pub trait PsEsc {
+    fn ps_esc(&self) -> String;
+}
+
+impl PsEsc for str {
+    fn ps_esc(&self) -> String {
+        let mut out = String::with_capacity(self.len() + 2);
+        for c in self.chars() {
+            if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+                out.push(c);
+            }
+            out.push(c);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod ps_esc_tests {
+    use super::PsEsc;
+    #[test]
+    fn double_toutes_les_apostrophes() {
+        assert_eq!("l'app d\u{2019}x \u{2018}y\u{201A}\u{201B}".ps_esc(), "l''app d\u{2019}\u{2019}x \u{2018}\u{2018}y\u{201A}\u{201A}\u{201B}\u{201B}");
+    }
+}

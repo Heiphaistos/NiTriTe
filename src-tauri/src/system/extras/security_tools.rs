@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -80,7 +81,7 @@ pub async fn quick_uninstall_software(name: String) -> Result<String, String> {
 }
 
 fn quick_uninstall_software_blocking(name: String) -> Result<String, String> {
-    let safe = name.replace('\'', "''");
+    let safe = name.ps_esc();
     // ps_ok() (pas ps()) : ps() renvoie Ok des que powershell.exe demarre, quel
     // que soit le code de sortie du script — inutilisable ici. Sans ca, ni les
     // throw ("app introuvable"/"chaine introuvable") ni un desinstalleur qui

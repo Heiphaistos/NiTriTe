@@ -25,6 +25,7 @@ use crate::utils::platform::PlatformInfo;
 // NOTE ARCH : les lib_*.rs utilisent include!() (même scope que lib.rs).
 // Migration future → pub mod + generate_handler![lib_core_cmds::cmd, ...] quand Tauri le simplifie.
 use crate::utils::wmi::wmi_timeout;
+use crate::utils::ps::PsEsc; // ps_esc() pour les include!()
 
 
 // === Nouvelles commandes Diagnostic Amélioré ===

@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 use std::process::Command;
 #[cfg(target_os = "windows")]
@@ -479,7 +480,7 @@ fn validate_http_url(url: &str) -> Result<String, String> {
         return Err(format!("L'URL doit commencer par http:// ou https://, reçu: {}", u));
     }
     // Échappement des apostrophes pour PowerShell (simple quote → deux single quotes)
-    let escaped = u.replace('\'', "''");
+    let escaped = u.ps_esc();
     Ok(escaped)
 }
 

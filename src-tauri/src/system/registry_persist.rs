@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use crate::maintenance::commands::TimedOutput;
 use serde::Serialize;
 use std::process::Command;
@@ -216,9 +217,9 @@ try {{
     [PSCustomObject]@{{ Path = '{}'; Subkeys = @(); Values = @(); Error = $_.Exception.Message }} | ConvertTo-Json
 }}
 "#,
-        path.replace('\'', "''"),
-        path.replace('\'', "''"),
-        path.replace('\'', "''")
+        path.ps_esc(),
+        path.ps_esc(),
+        path.ps_esc()
     );
 
     let mut cmd = Command::new("powershell");
@@ -261,9 +262,9 @@ fn registry_set_value_blocking(path: String, name: String, data: String) -> Resu
     let real_name = if name == "(Default)" { "" } else { &name };
     let ps = format!(
         r#"Set-ItemProperty -LiteralPath 'Registry::{}' -Name '{}' -Value '{}' -ErrorAction Stop; 'OK'"#,
-        path.replace('\'', "''"),
-        real_name.replace('\'', "''"),
-        data.replace('\'', "''")
+        path.ps_esc(),
+        real_name.ps_esc(),
+        data.ps_esc()
     );
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);
@@ -285,8 +286,8 @@ pub async fn registry_delete_value(path: String, name: String) -> Result<String,
 fn registry_delete_value_blocking(path: String, name: String) -> Result<String, String> {
     let ps = format!(
         r#"Remove-ItemProperty -LiteralPath 'Registry::{}' -Name '{}' -ErrorAction Stop; 'OK'"#,
-        path.replace('\'', "''"),
-        name.replace('\'', "''")
+        path.ps_esc(),
+        name.ps_esc()
     );
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);

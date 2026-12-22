@@ -435,12 +435,12 @@ async fn launch_lhm_portable() -> Result<(), NiTriTeError> {
     {
         // Lancement avec élévation UAC (requis pour accès WMI matériel)
         // Les apostrophes dans le chemin sont échappées ('') pour éviter l'injection PS
-        let escaped = exe.to_string_lossy().replace('\'', "''");
+        let escaped = exe.to_string_lossy().ps_esc();
         // -WorkingDirectory = dossier de l'exe : LHM charge son pilote noyau
         // (.sys) et son fichier de config relativement à son répertoire. Sans ça
         // il démarre dans le CWD de Nitrite et échoue à trouver ses ressources.
         let dir_escaped = exe.parent()
-            .map(|p| p.to_string_lossy().replace('\'', "''"))
+            .map(|p| p.to_string_lossy().ps_esc())
             .unwrap_or_default();
         std::process::Command::new("powershell")
             .args(["-NoProfile", "-Command",
@@ -479,8 +479,8 @@ async fn launch_sdi() -> Result<(), NiTriTeError> {
         use std::os::windows::process::CommandExt;
         // Start-Process cree un processus completement isole de Tauri
         // → fermer SDI n'affecte jamais Nitrite
-        let exe_escaped = exe_path.to_string_lossy().replace('\'', "''");
-        let dir_escaped = sdi_dir.to_string_lossy().replace('\'', "''");
+        let exe_escaped = exe_path.to_string_lossy().ps_esc();
+        let dir_escaped = sdi_dir.to_string_lossy().ps_esc();
         let cmd = format!(
             "Start-Process -FilePath '{}' -WorkingDirectory '{}'",
             exe_escaped,

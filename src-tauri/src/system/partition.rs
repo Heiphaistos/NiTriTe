@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 
 // ── Structs ────────────────────────────────────────────────────────────────────
@@ -203,7 +204,7 @@ const TIMEOUT_RESIZE: u64 = 3600;
 /// `expected` = `PartitionDetail::disk_unique_id` vu par l'UI (ignoré si vide).
 /// Définit `$__d` (le disque) pour la suite du script.
 fn disk_identity_guard(disk_index: u32, expected: &Option<String>) -> String {
-    let id = expected.as_deref().unwrap_or("").replace('\'', "''");
+    let id = expected.as_deref().unwrap_or("").ps_esc();
     format!(
         "$__d = Get-Disk -Number {disk_index} -ErrorAction Stop\n\
          if ('{id}' -ne '' -and [string]$__d.UniqueId -ne '{id}') {{ throw \"Le disque {disk_index} n'est plus celui affiché (disque débranché ou renuméroté). Actualisez la liste.\" }}\n"
@@ -226,7 +227,7 @@ pub fn format_partition(letter: String, fs: String, label: String, expected_disk
     };
     // Limiter le label à 32 caractères (limite NTFS) — chars() évite le panic sur UTF-8 multi-octets
     let label: String = label.chars().take(32).collect();
-    let id = expected_disk_id.as_deref().unwrap_or("").replace('\'', "''");
+    let id = expected_disk_id.as_deref().unwrap_or("").ps_esc();
 
     // Vérification : refuser les partitions système, boot, EFI ou Recovery
     // avant tout formatage destructif, et revérifier que la lettre est
@@ -271,7 +272,7 @@ pub fn format_partition(letter: String, fs: String, label: String, expected_disk
         r#"Format-Volume -DriveLetter '{}' -FileSystem '{}' -NewFileSystemLabel '{}' -Confirm:$false -Force -ErrorAction Stop | Out-Null; 'OK'"#,
         clean,
         fs_canonical,
-        label.replace('\'', "''")
+        label.ps_esc()
     );
     run_ps_cmd(&ps, TIMEOUT_OP)
 }

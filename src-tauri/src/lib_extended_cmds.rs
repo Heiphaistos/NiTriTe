@@ -531,7 +531,7 @@ async fn upgrade_scoop_all(excluded_ids: Option<Vec<String>>, window: tauri::Win
         let holds: String = excluded
             .iter()
             .filter(|s| !s.trim().is_empty())
-            .map(|s| format!("'{}'", s.replace('\'', "''")))
+            .map(|s| format!("'{}'", s.ps_esc()))
             .collect::<Vec<_>>()
             .join(",");
 

@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 use std::process::Command;
 #[cfg(target_os = "windows")]
@@ -183,8 +184,8 @@ pub fn disable_startup_program(name: &str, location: &str) -> Result<CleanupResu
         r#"$regPath = '{}'
 $entryName = '{}'
 Remove-ItemProperty -LiteralPath $regPath -Name $entryName -ErrorAction Stop"#,
-        reg_path.replace('\'', "''"),
-        name.replace('\'', "''")
+        reg_path.ps_esc(),
+        name.ps_esc()
     );
 
     let output = crate::maintenance::commands::execute_system_command(

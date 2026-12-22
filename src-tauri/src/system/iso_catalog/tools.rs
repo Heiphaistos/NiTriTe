@@ -3,6 +3,7 @@
 //! compatibilité avec ce PC (deployment.py), vérification d'un fichier, d'une
 //! signature Authenticode (authenticode.py) et d'un manifeste OpenPGP (manifest.py).
 
+use crate::utils::ps::PsEsc;
 use super::common::*;
 use crate::maintenance::commands::execute_system_command;
 use serde_json::{json, Map, Value};
@@ -324,7 +325,7 @@ fn ps_literal(value: &str) -> String {
     // JSON dans une chaîne PowerShell entre apostrophes, décodé par ConvertFrom-Json.
     let json = serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into());
     let mut out = String::from("'");
-    out.push_str(&json.replace('\'', "''"));
+    out.push_str(&json.ps_esc());
     out.push('\'');
     out
 }

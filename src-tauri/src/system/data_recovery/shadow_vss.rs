@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 use super::{run_ps, run_ps_with_args};
 
@@ -192,7 +193,7 @@ pub fn restore_files_batch(files: Vec<String>, target_folder: String) -> BatchRe
         return BatchRestoreResult { success: false, restored_count: 0, failed_count: 0, message: "Aucun fichier sélectionné".into() };
     }
     let files_array = files.iter()
-        .map(|f| format!("'{}'", f.replace('\'', "''")))
+        .map(|f| format!("'{}'", f.ps_esc()))
         .collect::<Vec<_>>()
         .join(",");
     let ps = format!(r#"
@@ -210,7 +211,7 @@ foreach ($src in $files) {{
     }}
 }}
 @{{ ok=$ok; fail=$fail; errors=($errs | Select-Object -First 5) -join '|' }} | ConvertTo-Json -Compress
-"#, target_folder.replace('\'', "''"), files_array);
+"#, target_folder.ps_esc(), files_array);
 
     match run_ps(&ps) {
         Some(t) => {
@@ -246,8 +247,8 @@ try {{
     Write-Output 'OK'
 }} catch {{ Write-Output "ERR:$($_.Exception.Message)" }}
 "#,
-        source_path.replace('\'', "''"),
-        target.replace('\'', "''")
+        source_path.ps_esc(),
+        target.ps_esc()
     );
 
     match run_ps(&ps) {
@@ -335,7 +336,7 @@ try {{
     Move-Item -LiteralPath $target.Path -Destination $trueOriginal -Force -ErrorAction Stop
     Write-Output "OK:$trueOriginal"
 }} catch {{ Write-Output "ERR:$($_.Exception.Message)" }}
-"#, original_path.replace('\'', "''"));
+"#, original_path.ps_esc());
 
     match run_ps(&ps) {
         Some(t) if t.trim().starts_with("OK:") => {
@@ -365,7 +366,7 @@ pub fn scan_deleted_files(drive: String) -> Vec<RecoveredFile> {
     // ("C"), et un ancien trim_end_matches(':') supprimait aussi le ':' si présent,
     // donc fsutil recevait toujours "C" seul, échouait silencieusement, et le scan
     // retournait systématiquement une liste vide.
-    let letter = drive.trim_end_matches(':').replace('\'', "''");
+    let letter = drive.trim_end_matches(':').ps_esc();
     let ps = format!(r#"
 try {{
     $drive = '{}:'
@@ -511,8 +512,8 @@ try {{
     else {{ $result | Select-Object -First 300 | ConvertTo-Json -Compress -Depth 2 }}
 }} catch {{ Write-Output '[]' }}
 "#,
-        sp = shadow_full.replace('\'', "''"),
-        lp = live_path.replace('\'', "''")
+        sp = shadow_full.ps_esc(),
+        lp = live_path.ps_esc()
     );
 
     run_ps(&ps)
@@ -559,7 +560,7 @@ pub fn create_shadow_copy(volume: String) -> Result<String, String> {
 pub fn delete_shadow_copy(shadow_id: String) -> Result<String, String> {
     let ps = format!(
         r#"$s = Get-WmiObject Win32_ShadowCopy | Where-Object {{ $_.ID -eq '{}' }}; if ($s) {{ $s.Delete(); 'OK' }} else {{ 'ERR:Shadow copy introuvable' }}"#,
-        shadow_id.replace('\'', "''")
+        shadow_id.ps_esc()
     );
     match run_ps(&ps) {
         Some(t) if t.trim() == "OK" => Ok("Shadow copy supprimée".into()),

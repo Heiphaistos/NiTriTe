@@ -153,7 +153,7 @@ async fn control_service(name: String, action: String) -> Result<String, String>
             };
             let ps = format!(
                 "{} -Name '{}' -ErrorAction Stop 2>&1; Write-Output 'OK'",
-                cmd, name.replace('\'', "''")
+                cmd, name.ps_esc()
             );
             let out = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
@@ -220,8 +220,8 @@ async fn set_environment_variable(name: String, value: String, scope: String) ->
             // quand même → faux-succès.
             let ps = format!(
                 "try {{ [System.Environment]::SetEnvironmentVariable('{}', '{}', [System.EnvironmentVariableTarget]::{}); Write-Output 'OK' }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
-                name.replace('\'', "''"),
-                value.replace('\'', "''"),
+                name.ps_esc(),
+                value.ps_esc(),
                 ps_scope
             );
             let out = std::process::Command::new("powershell")
@@ -256,7 +256,7 @@ async fn delete_environment_variable(name: String, scope: String) -> Result<Stri
             // non-terminante → try/catch + exit 1, sinon faux-succès sans admin.
             let ps = format!(
                 "try {{ [System.Environment]::SetEnvironmentVariable('{}', $null, [System.EnvironmentVariableTarget]::{}); Write-Output 'OK' }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
-                name.replace('\'', "''"),
+                name.ps_esc(),
                 ps_scope
             );
             let out = std::process::Command::new("powershell")
@@ -297,9 +297,9 @@ async fn toggle_startup_program(name: String, location: String, command: String,
             let ps = if enable {
                 format!(
                     "try {{ Set-ItemProperty -Path '{}' -Name '{}' -Value '{}' -Force -ErrorAction Stop; Write-Output 'OK' }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
-                    reg_path.replace('\'', "''"),
-                    name.replace('\'', "''"),
-                    command.replace('\'', "''")
+                    reg_path.ps_esc(),
+                    name.ps_esc(),
+                    command.ps_esc()
                 )
             } else {
                 // Déplacer vers un stash plutôt que supprimer. Stash sous
@@ -315,13 +315,13 @@ async fn toggle_startup_program(name: String, location: String, command: String,
                      Remove-ItemProperty -Path '{}' -Name '{}' -ErrorAction Stop; Write-Output 'OK' \
                      }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
                     hive, // $disPath
-                    &reg_path.replace('\'', "''"),
-                    &name.replace('\'', "''"),
-                    &name.replace('\'', "''"),
-                    &command.replace('\'', "''"),
-                    &name.replace('\'', "''"),
-                    &reg_path.replace('\'', "''"),
-                    &name.replace('\'', "''"),
+                    &reg_path.ps_esc(),
+                    &name.ps_esc(),
+                    &name.ps_esc(),
+                    &command.ps_esc(),
+                    &name.ps_esc(),
+                    &reg_path.ps_esc(),
+                    &name.ps_esc(),
                 )
             };
             let out = std::process::Command::new("powershell")
@@ -351,7 +351,7 @@ async fn remove_startup_program(name: String, location: String) -> Result<String
             // L'ancien script (`-ErrorAction SilentlyContinue; Write-Output 'OK'`)
             // annonçait « supprimée » même quand rien n'était supprimé : entrées
             // RunOnce (chemin Run visé) et dossiers Démarrage (jamais gérés).
-            let safe_name = name.replace('\'', "''");
+            let safe_name = name.ps_esc();
             let ps = if location.starts_with("Dossier") {
                 let folder = if location.contains("commun") { "CommonStartup" } else { "Startup" };
                 format!(
@@ -370,7 +370,7 @@ async fn remove_startup_program(name: String, location: String) -> Result<String
                 };
                 format!(
                     "try {{ Remove-ItemProperty -Path '{}' -Name '{}' -ErrorAction Stop; Write-Output 'OK' }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
-                    reg_path.replace('\'', "''"),
+                    reg_path.ps_esc(),
                     safe_name
                 )
             };
@@ -423,9 +423,9 @@ async fn create_scheduled_task(task_name: String, command: String, trigger: Stri
                 }
                 _ => "New-ScheduledTaskTrigger -AtStartup".to_string(),
             };
-            let safe_name = task_name.replace('\'', "''");
-            let safe_cmd = command.replace('\'', "''");
-            let safe_desc = description.replace('\'', "''");
+            let safe_name = task_name.ps_esc();
+            let safe_cmd = command.ps_esc();
+            let safe_desc = description.ps_esc();
             // try/catch : un échec de Register-ScheduledTask (droits, nom déjà
             // pris par une tâche protégée…) est non-terminant → 'OK' sortait
             // quand même et l'UI annonçait la tâche créée à tort.
@@ -542,7 +542,7 @@ async fn set_default_printer(printer_name: String) -> Result<String, String> {
             // (imprimante inexistante) → 'OK' sortait quand même.
             let ps = format!(
                 "try {{ (New-Object -ComObject WScript.Network).SetDefaultPrinter('{}'); Write-Output 'OK' }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
-                printer_name.replace('\'', "''")
+                printer_name.ps_esc()
             );
             let out = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
@@ -601,7 +601,7 @@ async fn open_in_regedit(key_path: String) -> Result<(), String> {
             // Écrire la clé de navigation regedit dans le registre
             let set_ps = format!(
                 "Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Regedit' -Name 'LastKey' -Value '{}' -Force -ErrorAction SilentlyContinue",
-                full_path.replace('\'', "''")
+                full_path.ps_esc()
             );
             let _ = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-NonInteractive", "-Command", &set_ps])

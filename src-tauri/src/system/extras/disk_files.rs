@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 use std::collections::{BinaryHeap, HashMap};
 use std::cmp::Reverse;
@@ -361,7 +362,7 @@ fn trash_file_blocking(path: String) -> Result<(), String> {
     // (fichier verrouillé, accès refusé) — l'UI affichait « Envoyé à la
     // corbeille » et retirait le fichier de la liste alors qu'il était
     // toujours là (faux succès). Vérification finale : le fichier a disparu.
-    let safe = path.replace('\'', "''");
+    let safe = path.ps_esc();
     let script = format!(r#"
 try {{
   Add-Type -AssemblyName Microsoft.VisualBasic
@@ -500,7 +501,7 @@ fn clean_browser_cache_path_blocking(browser_path: String) -> Result<f64, String
     if !is_known_browser_cache_path(&canonical) {
         return Err(format!("Chemin non reconnu comme cache navigateur: {}", canonical.display()));
     }
-    let safe = browser_path.replace('\'', "''");
+    let safe = browser_path.ps_esc();
     let script = format!(r#"
 $before = (Get-ChildItem '{safe}' -Recurse -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
 Remove-Item '{safe}\*' -Recurse -Force -ErrorAction SilentlyContinue

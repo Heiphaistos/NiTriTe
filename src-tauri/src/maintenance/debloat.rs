@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 use std::process::Command;
 #[cfg(target_os = "windows")]
@@ -562,7 +563,7 @@ if (-not $pkg) {{ Write-Output 'Non installe'; exit 0 }}
 $pkg | Remove-AppxPackage -ErrorAction SilentlyContinue
 if (Get-AppxPackage -Name $n -ErrorAction SilentlyContinue) {{ Write-Output 'Echec suppression'; exit 1 }}
 Write-Output 'Supprime'"#,
-            app.replace('\'', "''")
+            app.ps_esc()
         );
         let mut res = run_ps(&script);
         res.action = format!("Suppression {}", app);

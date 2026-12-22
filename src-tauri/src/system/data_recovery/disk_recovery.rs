@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 use tauri::Emitter;
 #[cfg(target_os = "windows")]
@@ -86,7 +87,7 @@ try {{
     elseif ($items.Count -eq 1) {{ Write-Output "[$($items | ConvertTo-Json -Compress -Depth 2)]" }}
     else {{ $items | ConvertTo-Json -Compress -Depth 2 }}
 }} catch {{ Write-Output '[]' }}
-"#, path.replace('\'', "''"));
+"#, path.ps_esc());
 
     run_ps(&ps)
         .and_then(|t| {
@@ -215,8 +216,8 @@ try {{
     Write-Output "ERR:$($_.Exception.Message)"
 }}
 "#,
-                src = src.replace('\'', "''"),
-                dst = dst.replace('\'', "''")
+                src = src.ps_esc(),
+                dst = dst.ps_esc()
             );
             match run_ps(&ps) {
                 Some(t) => {
@@ -244,7 +245,7 @@ try {{
     [System.IO.File]::Copy('{}', '{}', $true)
     Write-Output 'OK'
 }} catch {{ Write-Output "ERR:$($_.Exception.Message)" }}
-"#, dst.replace('\'', "''"), src.replace('\'', "''"), dst.replace('\'', "''"));
+"#, dst.ps_esc(), src.ps_esc(), dst.ps_esc());
             match run_ps(&ps) {
                 Some(t) if t.trim() == "OK" => { ok += 1; }
                 Some(t) => { fail += 1; notices.push(format!("{}: {}", name, t.trim().trim_start_matches("ERR:"))); }

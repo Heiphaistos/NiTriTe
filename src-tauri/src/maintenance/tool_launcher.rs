@@ -12,6 +12,7 @@
 //! script temporaire, puis executee dans une fenetre visible qui reste ouverte.
 //! Si l'outil exige les droits admin, Windows affiche l'invite UAC.
 
+use crate::utils::ps::PsEsc;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 #[cfg(target_os = "windows")]
@@ -102,7 +103,7 @@ fn write_script(path: &Path, kind: &ScriptKind, content: &str) -> Result<(), NiT
 
 /// Chaine PowerShell entre apostrophes (les apostrophes sont doublees).
 fn ps_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+    format!("'{}'", s.ps_esc())
 }
 
 /// Ligne `Start-Process` qui ouvre le script dans une nouvelle fenetre,

@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 use std::process::Command;
 #[cfg(target_os = "windows")]
@@ -110,7 +111,7 @@ try {{
     else {{ Set-ItemProperty -Path $key -Name $name -Value $prev -EA SilentlyContinue }}
 }}
 "#,
-        description.replace('\'', "''")
+        description.ps_esc()
     );
 
     // Checkpoint-Computer peut durer plusieurs minutes (VSS sur gros disque).

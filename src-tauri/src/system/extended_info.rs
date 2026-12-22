@@ -1,3 +1,4 @@
+use crate::utils::ps::PsEsc;
 use serde::Serialize;
 use std::process::Command;
 use wmi::WMIConnection;
@@ -216,7 +217,7 @@ fn expand_env_path(path: &str) -> String {
 fn measure_folder(path: &str) -> (f64, u64) {
     let script = format!(
         r#"try {{ $f=Get-ChildItem -LiteralPath '{}' -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum; Write-Output "$($f.Sum),$($f.Count)" }} catch {{ Write-Output '0,0' }}"#,
-        path.replace('\'', "''")
+        path.ps_esc()
     );
 
     let output = Command::new("powershell")

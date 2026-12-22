@@ -1,6 +1,7 @@
 //! Disques USB amovibles, identité stricte et exécution élevée vérifiée.
 //! Port de TokaISO 7.9 (MIT, Cédrick Roy) : media_tools.py, winops.py.
 
+use crate::utils::ps::PsEsc;
 use super::{sha256_bytes, Res};
 use crate::maintenance::commands::execute_system_command;
 use base64::Engine;
@@ -359,7 +360,7 @@ pub fn elevated_usb(config: &Value, body: &str, timeout_secs: u64) -> Res<i64> {
     // Le chemin de powershell.exe et l'encodage base64 ne contiennent ni ' ni saisie utilisateur.
     let outer = format!(
         "$shell='{}'; $elevated='{}';\n{}",
-        shell.to_string_lossy().replace('\'', "''"),
+        shell.to_string_lossy().ps_esc(),
         encoded,
         ELEVATE
     );
