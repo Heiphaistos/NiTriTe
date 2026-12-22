@@ -123,6 +123,18 @@ fn install_from_url(app_name: &str, url: &str, window: &tauri::Window) -> Result
         let mut f = std::fs::File::create(&tmp_path)?;
         f.write_all(&bytes)?;
     }
+    // Rouvert en lecture seule SANS partage en écriture/suppression : personne ne peut plus remplacer le fichier
+    // (dossier %TEMP% de l'utilisateur) entre la vérification de signature et l'exécution en admin.
+    let verrou = {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().read(true).share_mode(0x1 /* FILE_SHARE_READ */).open(&tmp_path)?
+    };
+    // Pas de liste d'empreintes pour une URL libre : on exige au moins une signature Authenticode valide.
+    if !authenticode_valide(&tmp_path) {
+        drop(verrou);
+        let _ = std::fs::remove_file(&tmp_path);
+        return Ok(InstallResult { success: false, app_id: app_name.into(), message: "Installeur non signé (ou signature invalide) : installation automatique refusée, installez-le à la main".into() });
+    }
 
     let result = (|| -> Result<InstallResult, NiTriTeError> {
         if ext == "msi" {
@@ -142,8 +154,21 @@ fn install_from_url(app_name: &str, url: &str, window: &tauri::Window) -> Result
         Ok(InstallResult { success: status.success(), app_id: app_name.into(), message: if status.success() { "Installation reussie (telechargement direct)".into() } else { format!("Code: {}", status.code().unwrap_or(-1)) } })
     })();
 
+    drop(verrou);
     let _ = std::fs::remove_file(&tmp_path);
     result
+}
+
+/// Signature Authenticode valide (chaîne de confiance Windows), via Get-AuthenticodeSignature.
+fn authenticode_valide(path: &std::path::Path) -> bool {
+    use crate::utils::ps::PsEsc;
+    let script = format!("(Get-AuthenticodeSignature -LiteralPath '{}').Status -eq 'Valid'", path.to_string_lossy().ps_esc());
+    Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(0x08000000)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().eq_ignore_ascii_case("True"))
+        .unwrap_or(false)
 }
 
 /// Chaine de fallback complete pour installer une application, dans l'ordre

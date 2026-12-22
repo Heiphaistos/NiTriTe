@@ -1,7 +1,7 @@
 {
   "name": "nitrite",
   "private": true,
-  "version": "8.239.0",
+  "version": "8.240.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
