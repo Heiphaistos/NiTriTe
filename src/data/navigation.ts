@@ -70,6 +70,7 @@ export const navigationSections: NavSection[] = [
       { id: "backup",           label: "Sauvegarde",           icon: "save",        route: "/backup" },
       { id: "data-recovery",    label: "Récupération Données", icon: "database",    route: "/data-recovery" },
       { id: "clone",            label: "Clonage Système",      icon: "copy",        route: "/clone" },
+      { id: "toolbox",          label: "Outils Windows",       icon: "wrench",      route: "/toolbox" },
     ],
   },
   {

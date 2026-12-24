@@ -105,6 +105,12 @@ const router = createRouter({
       meta: { title: "Clonage Système" },
     },
     {
+      path: "/toolbox",
+      name: "toolbox",
+      component: () => import("@/pages/ToolboxPage.vue"),
+      meta: { title: "Outils Windows" },
+    },
+    {
       path: "/data-recovery",
       name: "data-recovery",
       component: () => import("@/pages/DataRecoveryPage.vue"),
