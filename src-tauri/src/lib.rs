@@ -232,6 +232,11 @@ pub fn run() {
             delete_residuals,
             extract_residuals,
             // Clonage
+            jobs_list,
+            job_pause,
+            job_resume,
+            job_cancel,
+            job_dismiss,
             get_disks_for_clone,
             start_system_image,
             start_robocopy_clone,
@@ -296,6 +301,11 @@ pub fn run() {
             debloat_enable_trim,
             debloat_remove_bloatware,
             maintenance::debloat::debloat_run_extra,
+            maintenance::tweaks::tweaks_list,
+            maintenance::tweaks::tweaks_preview,
+            maintenance::tweaks::tweaks_preset,
+            maintenance::tweaks::tweaks_apply,
+            maintenance::tweaks::tweaks_revert,
             // Chocolatey
             check_chocolatey,
             list_chocolatey_upgrades,
@@ -324,6 +334,7 @@ pub fn run() {
             system::system_detailed::get_environment_variables,
             system::system_detailed::get_windows_license,
             system::system_detailed::get_bitlocker_report,
+            system::system_detailed::get_bitlocker_details,
             system::system_detailed::get_installed_updates,
             system::system_detailed_extra::get_storage_physical_info,
             system::system_detailed_extra::get_network_adapters_detailed,
@@ -552,6 +563,8 @@ pub fn run() {
             system::sam_editor::sam_unlock,
             system::sam_editor::sam_set_admin,
             system::sam_editor::sam_delete_user,
+            system::sam_editor::sam_list_backups,
+            system::sam_editor::sam_restore_backup,
             system::sam_editor::sam_create_user,
             // ═══ fin SAM editor ═══
             // ═══ Capteurs complets (sensors.rs) ═══

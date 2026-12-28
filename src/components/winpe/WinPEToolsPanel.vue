@@ -106,10 +106,10 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Réseau", label: "Partages réseau",                 cmd: "net share" },
   { cat: "Réseau", label: "Connexions montées",              cmd: "net use" },
   { cat: "Réseau", label: "Interfaces réseau",               cmd: "netsh interface show interface" },
-  { cat: "Réseau", label: "Interfaces (PS)",                 cmd: "powershell Get-NetAdapter | Select Name,Status,LinkSpeed,MacAddress" },
-  { cat: "Réseau", label: "IP config (PS)",                  cmd: "powershell Get-NetIPAddress | Select InterfaceAlias,IPAddress,PrefixLength" },
-  { cat: "Réseau", label: "DNS config (PS)",                 cmd: "powershell Get-DnsClientServerAddress | Select InterfaceAlias,ServerAddresses" },
-  { cat: "Réseau", label: "Test connexion (PS)",             cmd: "powershell Test-NetConnection -ComputerName 8.8.8.8 -Port 80" },
+  { cat: "Réseau", label: "Interfaces (PS)",                 cmd: "Get-NetAdapter | Select Name,Status,LinkSpeed,MacAddress" },
+  { cat: "Réseau", label: "IP config (PS)",                  cmd: "Get-NetIPAddress | Select InterfaceAlias,IPAddress,PrefixLength" },
+  { cat: "Réseau", label: "DNS config (PS)",                 cmd: "Get-DnsClientServerAddress | Select InterfaceAlias,ServerAddresses" },
+  { cat: "Réseau", label: "Test connexion (PS)",             cmd: "Test-NetConnection -ComputerName 8.8.8.8 -Port 80" },
   { cat: "Réseau", label: "Voisins réseau",                  cmd: "nbtstat -n" },
   { cat: "Réseau", label: "Stats réseau",                    cmd: "net statistics workstation" },
 
@@ -127,7 +127,7 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Nettoyage", label: "Nettoyer WinSxS",              cmd: "DISM /Online /Cleanup-Image /StartComponentCleanup /ResetBase" },
   { cat: "Nettoyage", label: "Vider cache miniatures",       cmd: "del /f /s /q %LocalAppData%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db" },
   { cat: "Nettoyage", label: "Vider journaux d'événements",  cmd: "for /F \"tokens=*\" %1 in ('wevtutil.exe el') DO wevtutil.exe cl \"%1\"" },
-  { cat: "Nettoyage", label: "Vider cache DNS (pipe PS)",    cmd: "powershell Clear-DnsClientCache" },
+  { cat: "Nettoyage", label: "Cache DNS : nombre d'entrées",    cmd: "Get-DnsClientCache | Measure-Object | Select-Object Count" },
   { cat: "Nettoyage", label: "Supprimer points restauration",cmd: "vssadmin delete shadows /all /quiet", dangerous: true },
   { cat: "Nettoyage", label: "Vider spooler imprimante",     cmd: "net stop spooler && del /q %systemroot%\\system32\\spool\\printers\\* && net start spooler" },
   { cat: "Nettoyage", label: "Compact C: (NTFS)",            cmd: "compact /u /s:C:\\" },
@@ -142,10 +142,10 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Comptes", label: "Admins locaux",                  cmd: "net localgroup administrators" },
   { cat: "Comptes", label: "Tous les groupes locaux",        cmd: "net localgroup" },
   { cat: "Comptes", label: "Profils utilisateurs WMIC",      cmd: "wmic useraccount list brief" },
-  { cat: "Comptes", label: "Users PowerShell",               cmd: "powershell Get-LocalUser | Select Name,Enabled,LastLogon,Description" },
-  { cat: "Comptes", label: "Groupes PowerShell",             cmd: "powershell Get-LocalGroup | Select Name,Description" },
-  { cat: "Comptes", label: "Membres groupe admin (PS)",      cmd: "powershell Get-LocalGroupMember Administrators" },
-  { cat: "Comptes", label: "Derniers logins (PS)",           cmd: "powershell Get-LocalUser | Select Name,LastLogon | Sort LastLogon -Desc" },
+  { cat: "Comptes", label: "Users PowerShell",               cmd: "Get-LocalUser | Select Name,Enabled,LastLogon,Description" },
+  { cat: "Comptes", label: "Groupes PowerShell",             cmd: "Get-LocalGroup | Select Name,Description" },
+  { cat: "Comptes", label: "Membres groupe admin (PS)",      cmd: "Get-LocalGroupMember Administrators" },
+  { cat: "Comptes", label: "Derniers logins (PS)",           cmd: "Get-LocalUser | Select Name,LastLogon | Sort LastLogon -Desc" },
   { cat: "Comptes", label: "Profils chargés",                cmd: "wmic userprofile list brief" },
   { cat: "Comptes", label: "Sessions actives",               cmd: "query user" },
   { cat: "Comptes", label: "Politique MDP",                  cmd: "net accounts" },
@@ -154,25 +154,25 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Disques", label: "Diskpart",                       cmd: "diskpart" },
   { cat: "Disques", label: "Disques WMIC",                   cmd: "wmic diskdrive get caption,size,status,serialnumber,interfacetype" },
   { cat: "Disques", label: "Volumes WMIC",                   cmd: "wmic logicaldisk get caption,size,freespace,filesystem,volumename" },
-  { cat: "Disques", label: "Disques PowerShell",             cmd: "powershell Get-Disk | Select Number,FriendlyName,PartitionStyle,Size,HealthStatus" },
-  { cat: "Disques", label: "Volumes PowerShell",             cmd: "powershell Get-Volume | Select DriveLetter,FileSystemLabel,FileSystem,SizeRemaining,Size,HealthStatus" },
-  { cat: "Disques", label: "Partitions PowerShell",          cmd: "powershell Get-Partition | Select DiskNumber,PartitionNumber,DriveLetter,Size,Type" },
-  { cat: "Disques", label: "Physique disques (PS)",          cmd: "powershell Get-PhysicalDisk | Select FriendlyName,MediaType,HealthStatus,OperationalStatus,Size" },
+  { cat: "Disques", label: "Disques PowerShell",             cmd: "Get-Disk | Select Number,FriendlyName,PartitionStyle,Size,HealthStatus" },
+  { cat: "Disques", label: "Volumes PowerShell",             cmd: "Get-Volume | Select DriveLetter,FileSystemLabel,FileSystem,SizeRemaining,Size,HealthStatus" },
+  { cat: "Disques", label: "Partitions PowerShell",          cmd: "Get-Partition | Select DiskNumber,PartitionNumber,DriveLetter,Size,Type" },
+  { cat: "Disques", label: "Physique disques (PS)",          cmd: "Get-PhysicalDisk | Select FriendlyName,MediaType,HealthStatus,OperationalStatus,Size" },
   { cat: "Disques", label: "Volumes BitLocker",              cmd: "manage-bde -status" },
   { cat: "Disques", label: "Déchiffrer BitLocker C:",        cmd: "manage-bde -off C:" },
   { cat: "Disques", label: "Shadow copies",                  cmd: "vssadmin list shadows" },
   { cat: "Disques", label: "Taille shadow copies",           cmd: "vssadmin list shadowstorage" },
   { cat: "Disques", label: "Défrag C: analyse",              cmd: "defrag C: /a" },
   { cat: "Disques", label: "Défrag C: verbose",              cmd: "defrag C: /u /v" },
-  { cat: "Disques", label: "Espace disque C: (PS)",          cmd: "powershell Get-PSDrive C | Select Used,Free" },
+  { cat: "Disques", label: "Espace disque C: (PS)",          cmd: "Get-PSDrive C | Select Used,Free" },
 
   // ── Services ─────────────────────────────────────────────────────────────────
   { cat: "Services", label: "Tous les services",             cmd: "sc query type= all state= all" },
   { cat: "Services", label: "Services actifs",               cmd: "sc query state= running" },
   { cat: "Services", label: "Services arrêtés",              cmd: "sc query state= stopped" },
   { cat: "Services", label: "Services net démarrés",         cmd: "net start" },
-  { cat: "Services", label: "Services actifs (PS)",          cmd: "powershell Get-Service | Where-Object Status -eq Running | Select Name,DisplayName" },
-  { cat: "Services", label: "Services désactivés (PS)",      cmd: "powershell Get-Service | Where-Object StartType -eq Disabled | Select Name,DisplayName" },
+  { cat: "Services", label: "Services actifs (PS)",          cmd: "Get-Service | Where-Object Status -eq Running | Select Name,DisplayName" },
+  { cat: "Services", label: "Services désactivés (PS)",      cmd: "Get-Service | Where-Object StartType -eq Disabled | Select Name,DisplayName" },
   { cat: "Services", label: "Services par process (PS)",     cmd: "tasklist /svc" },
   { cat: "Services", label: "Stop Windows Update",           cmd: "net stop wuauserv" },
   { cat: "Services", label: "Start Windows Update",          cmd: "net start wuauserv" },
@@ -184,7 +184,7 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Services", label: "Restart DHCP client",           cmd: "net stop dhcp && net start dhcp" },
   { cat: "Services", label: "Restart DNS client",            cmd: "net stop dnscache && net start dnscache" },
   { cat: "Services", label: "Restart Audio",                 cmd: "net stop audiosrv && net start audiosrv" },
-  { cat: "Services", label: "Services crashés (PS)",         cmd: "powershell Get-EventLog System -Source 'Service Control Manager' -EntryType Error -Newest 20" },
+  { cat: "Services", label: "Services crashés (PS)",         cmd: "Get-EventLog System -Source 'Service Control Manager' -EntryType Error -Newest 20" },
 
   // ── Diagnostic ───────────────────────────────────────────────────────────────
   { cat: "Diagnostic", label: "Infos système",               cmd: "systeminfo" },
@@ -204,18 +204,18 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Diagnostic", label: "Modèle PC WMIC",              cmd: "wmic computersystem get manufacturer,model,totalphysicalmemory,systemtype" },
   { cat: "Diagnostic", label: "Numéro de série BIOS",        cmd: "wmic bios get serialnumber" },
   { cat: "Diagnostic", label: "UUID machine",                cmd: "wmic csproduct get uuid" },
-  { cat: "Diagnostic", label: "Pilotes installés (PS)",      cmd: "powershell Get-WindowsDriver -Online | Select Driver,OriginalFileName,Version,Date | Sort Date -Desc | Select -First 30" },
-  { cat: "Diagnostic", label: "Pilotes tiers (PS)",          cmd: "powershell Get-WmiObject Win32_PnPSignedDriver | Where-Object IsSigned -eq $false | Select DeviceName,DriverVersion" },
-  { cat: "Diagnostic", label: "Uptime système (PS)",         cmd: "powershell (Get-Date) - (gcim Win32_OperatingSystem).LastBootUpTime" },
-  { cat: "Diagnostic", label: "Erreurs système (PS)",        cmd: "powershell Get-EventLog -LogName System -Newest 30 -EntryType Error | Select TimeGenerated,Source,Message" },
+  { cat: "Diagnostic", label: "Pilotes installés (PS)",      cmd: "Get-WindowsDriver -Online | Select Driver,OriginalFileName,Version,Date | Sort Date -Desc | Select -First 30" },
+  { cat: "Diagnostic", label: "Pilotes tiers (PS)",          cmd: "Get-WmiObject Win32_PnPSignedDriver | Where-Object IsSigned -eq $false | Select DeviceName,DriverVersion" },
+  { cat: "Diagnostic", label: "Dernier démarrage et heure actuelle",         cmd: "Get-CimInstance Win32_OperatingSystem | Select-Object LastBootUpTime, LocalDateTime" },
+  { cat: "Diagnostic", label: "Erreurs système (PS)",        cmd: "Get-EventLog -LogName System -Newest 30 -EntryType Error | Select TimeGenerated,Source,Message" },
   { cat: "Diagnostic", label: "Infos batterie",              cmd: "powercfg /batteryreport /output C:\\battery_report.html && start C:\\battery_report.html" },
   { cat: "Diagnostic", label: "Rapport énergie",             cmd: "powercfg /energy /output C:\\energy_report.html && start C:\\energy_report.html" },
   { cat: "Diagnostic", label: "Variables d'environnement",   cmd: "set" },
   { cat: "Diagnostic", label: "Explorateur fichiers",        cmd: "explorer" },
   { cat: "Diagnostic", label: "Regedit",                     cmd: "regedit" },
-  { cat: "Diagnostic", label: "Températures WMI (PS)",       cmd: "powershell Get-WmiObject MSAcpi_ThermalZoneTemperature -Namespace root/wmi" },
-  { cat: "Diagnostic", label: "Périphériques PnP (PS)",      cmd: "powershell Get-PnpDevice | Where-Object Status -ne OK | Select Status,Class,FriendlyName" },
-  { cat: "Diagnostic", label: "Mises à jour installées (PS)",cmd: "powershell Get-HotFix | Sort-Object InstalledOn -Descending | Select HotFixID,Description,InstalledOn | Select -First 20" },
+  { cat: "Diagnostic", label: "Températures WMI (PS)",       cmd: "Get-WmiObject MSAcpi_ThermalZoneTemperature -Namespace root/wmi" },
+  { cat: "Diagnostic", label: "Périphériques PnP (PS)",      cmd: "Get-PnpDevice | Where-Object Status -ne OK | Select Status,Class,FriendlyName" },
+  { cat: "Diagnostic", label: "Mises à jour installées (PS)",cmd: "Get-HotFix | Sort-Object InstalledOn -Descending | Select HotFixID,Description,InstalledOn | Select -First 20" },
 
   // ── Sécurité ─────────────────────────────────────────────────────────────────
   { cat: "Sécurité", label: "Forcer GPO",                    cmd: "gpupdate /force" },
@@ -226,11 +226,11 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Sécurité", label: "Désactiver pare-feu",           cmd: "netsh advfirewall set allprofiles state off" },
   { cat: "Sécurité", label: "Activer pare-feu",              cmd: "netsh advfirewall set allprofiles state on" },
   { cat: "Sécurité", label: "Statut pare-feu",               cmd: "netsh advfirewall show allprofiles" },
-  { cat: "Sécurité", label: "Scan Defender complet (PS)",    cmd: "powershell Start-MpScan -ScanType FullScan" },
-  { cat: "Sécurité", label: "Scan Defender rapide (PS)",     cmd: "powershell Start-MpScan -ScanType QuickScan" },
-  { cat: "Sécurité", label: "Désact realtime Defender (PS)", cmd: "powershell Set-MpPreference -DisableRealtimeMonitoring $true" },
-  { cat: "Sécurité", label: "Activ realtime Defender (PS)",  cmd: "powershell Set-MpPreference -DisableRealtimeMonitoring $false" },
-  { cat: "Sécurité", label: "Statut Defender (PS)",          cmd: "powershell Get-MpComputerStatus | Select AMRunningMode,RealTimeProtectionEnabled,AntivirusEnabled" },
+  { cat: "Sécurité", label: "Scan Defender complet (PS)",    cmd: "Start-MpScan -ScanType FullScan" },
+  { cat: "Sécurité", label: "Scan Defender rapide (PS)",     cmd: "Start-MpScan -ScanType QuickScan" },
+  { cat: "Sécurité", label: "Désact realtime Defender (PS)", cmd: "Set-MpPreference -DisableRealtimeMonitoring $true" },
+  { cat: "Sécurité", label: "Activ realtime Defender (PS)",  cmd: "Set-MpPreference -DisableRealtimeMonitoring $false" },
+  { cat: "Sécurité", label: "Statut Defender (PS)",          cmd: "Get-MpComputerStatus | Select AMRunningMode,RealTimeProtectionEnabled,AntivirusEnabled" },
   { cat: "Sécurité", label: "TestSigning off",               cmd: "bcdedit /set testsigning off" },
   { cat: "Sécurité", label: "TestSigning on",                cmd: "bcdedit /set testsigning on" },
   { cat: "Sécurité", label: "NoIntegrityChecks off",         cmd: "bcdedit /set nointegritychecks off" },
@@ -258,8 +258,8 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Démarrage", label: "Désactiver WinRE",             cmd: "reagentc /disable" },
   { cat: "Démarrage", label: "Démarrer vers WinRE",          cmd: "reagentc /boottore" },
   { cat: "Démarrage", label: "Timeout boot",                 cmd: "bcdedit /timeout 10" },
-  { cat: "Démarrage", label: "Tâches démarrage (PS)",        cmd: "powershell Get-CimInstance Win32_StartupCommand | Select Name,Command,Location,User" },
-  { cat: "Démarrage", label: "Historique BSOD (PS)",         cmd: "powershell Get-EventLog System -Source 'Microsoft-Windows-WER*' -EntryType Error -Newest 20" },
+  { cat: "Démarrage", label: "Tâches démarrage (PS)",        cmd: "Get-CimInstance Win32_StartupCommand | Select Name,Command,Location,User" },
+  { cat: "Démarrage", label: "Historique BSOD (PS)",         cmd: "Get-EventLog System -Source 'Microsoft-Windows-WER*' -EntryType Error -Newest 20" },
 
   // ── Registre ─────────────────────────────────────────────────────────────────
   { cat: "Registre", label: "Regedit",                       cmd: "regedit" },
@@ -286,8 +286,8 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Windows Update", label: "Start service WU",         cmd: "net start wuauserv" },
   { cat: "Windows Update", label: "Vider cache WU",           cmd: "net stop wuauserv && rd /s /q C:\\Windows\\SoftwareDistribution && net start wuauserv" },
   { cat: "Windows Update", label: "Réinitialiser WU complet", cmd: "net stop wuauserv && net stop cryptsvc && net stop bits && rd /s /q C:\\Windows\\SoftwareDistribution && net start bits && net start cryptsvc && net start wuauserv" },
-  { cat: "Windows Update", label: "MàJ installées (PS)",      cmd: "powershell Get-HotFix | Sort-Object InstalledOn -Descending | Select -First 20" },
-  { cat: "Windows Update", label: "Historique WU (PS)",       cmd: "powershell Get-WindowsUpdateLog" },
+  { cat: "Windows Update", label: "MàJ installées (PS)",      cmd: "Get-HotFix | Sort-Object InstalledOn -Descending | Select -First 20" },
+  { cat: "Windows Update", label: "Historique WU (PS)",       cmd: "Get-WindowsUpdateLog" },
   { cat: "Windows Update", label: "Rapport WU (reg)",         cmd: "reg query HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\Results\\Install" },
 
   // ── Activation ────────────────────────────────────────────────────────────────
@@ -300,7 +300,7 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Activation", label: "Statut licence court",         cmd: "slmgr /dli" },
   { cat: "Activation", label: "Définir serveur KMS",          cmd: "slmgr /skms kms.exemple.com" },
   { cat: "Activation", label: "Edition Windows (WMIC)",       cmd: "wmic os get caption,version,buildnumber,osarchitecture" },
-  { cat: "Activation", label: "Clé produit (PowerShell)",     cmd: "powershell (Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey" },
+  { cat: "Activation", label: "Clé produit OEM (firmware)",     cmd: "Get-CimInstance SoftwareLicensingService | Select-Object OA3xOriginalProductKey" },
 
   // ── Performances ──────────────────────────────────────────────────────────────
   { cat: "Performances", label: "Plans d'alimentation",       cmd: "powercfg /list" },
@@ -315,8 +315,8 @@ const QUICK_CMDS: QuickCmd[] = [
   { cat: "Performances", label: "Appareils wake (réseau)",    cmd: "powercfg /devicequery wake_armed" },
   { cat: "Performances", label: "Désact indexation C:",       cmd: "sc config WSearch start= disabled && net stop WSearch" },
   { cat: "Performances", label: "Activ indexation",           cmd: "sc config WSearch start= delayed-auto && net start WSearch" },
-  { cat: "Performances", label: "CPU usage (PS live)",        cmd: "powershell while($true){$c=(Get-Counter '\\Processor(_Total)\\% Processor Time').CounterSamples.CookedValue; Write-Host \"CPU: $([math]::Round($c,1))%\"; Start-Sleep 2}" },
-  { cat: "Performances", label: "Mémoire disponible (PS)",    cmd: "powershell [math]::Round((Get-WmiObject Win32_OperatingSystem).FreePhysicalMemory/1MB,2)" },
+  { cat: "Performances", label: "Charge CPU instantanée",        cmd: "Get-CimInstance Win32_Processor | Select-Object Name, LoadPercentage" },
+  { cat: "Performances", label: "Mémoire libre et totale (Ko)",    cmd: "Get-CimInstance Win32_OperatingSystem | Select-Object FreePhysicalMemory, TotalVisibleMemorySize" },
 ];
 
 // ─── Catégories ──────────────────────────────────────────────────────────────
@@ -371,7 +371,7 @@ async function launchLocalTool(tool: RecoveryTool) {
 // Commandes du catalogue qui agissent (reset reseau/ACL, suppression, pare-feu,
 // Defender, BCD, services...) : elles partaient en un clic, y compris hors WinPE
 // sur le Windows en cours. Les lectures pures restent sans confirmation.
-const MUTATION = /\b(reset|resetbase|resetrepository|delete|deletevalue|del|rd|set|setactive|config|stop|start|startscan|startdownload|startinstall|enable|disable|active|fixmbr|fixboot|rebuildbcd|bcdboot|icacls|takeown|restorehealth|startcomponentcleanup|gpupdate|wsreset|cleanmgr|cl|Set-MpPreference|Start-MpScan|chkdsk)\b/i;
+const MUTATION = /\b(reset|resetbase|resetrepository|delete|deletevalue|del|rd|set|setactive|config|stop|start|startscan|startdownload|startinstall|enable|disable|active|fixmbr|fixboot|rebuildbcd|bcdboot|icacls|takeown|restorehealth|startcomponentcleanup|gpupdate|wsreset|cleanmgr|cl|Set-MpPreference|Start-MpScan|chkdsk|off|on|upk|rearm|ipk|skms|ato|cipher|compact|defrag|secedit|regsvr32|assoc|boottore|configure|format|clean|convert)\b/i;
 
 async function runQuickCmd(cmd: QuickCmd) {
   // "Supprimer points restauration" (vssadmin delete shadows /all /quiet) est le

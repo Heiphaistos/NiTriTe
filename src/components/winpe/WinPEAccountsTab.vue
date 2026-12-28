@@ -9,7 +9,9 @@ interface RepairResult { success: boolean; output: string; command: string; }
 interface SamUser {
   username: string; rid: number; enabled: boolean; locked: boolean;
   is_admin: boolean; password_blank: boolean; is_builtin: boolean;
+  is_microsoft_account?: boolean;
 }
+interface SamBackup { path: string; timestamp: number; size: number; }
 interface SamActionResult { success: boolean; message: string; backup_path: string; }
 
 const props = defineProps<{ windowsDir: string }>();
@@ -21,6 +23,39 @@ watch(() => props.windowsDir, (v) => { dir.value = v || "C:\\Windows"; });
 const users = ref<SamUser[]>([]);
 const loadingList = ref(false);
 const busyRid = ref<number | null>(null);
+const backups = ref<SamBackup[]>([]);
+const restoring = ref(false);
+
+async function loadBackups() {
+  try {
+    backups.value = await invoke<SamBackup[]>("sam_list_backups", { windowsDir: dir.value });
+  } catch {
+    backups.value = [];
+  }
+}
+
+function backupDate(b: SamBackup): string {
+  return new Date(b.timestamp * 1000).toLocaleString("fr-FR");
+}
+
+async function restoreBackup(b: SamBackup) {
+  if (restoring.value || busyRid.value !== null) return;
+  const ok = await confirm(
+    `Remettre la SAM dans son état du ${backupDate(b)} ?\n\nToutes les modifications de comptes faites depuis seront annulées. `
+    + `L'état actuel est sauvegardé avant le remplacement.\n\nInstallation ${dir.value}.`,
+    { title: "Restaurer la SAM", kind: "warning" },
+  );
+  if (!ok) return;
+  restoring.value = true;
+  try {
+    report("sam_restore_backup", await invoke<SamActionResult>("sam_restore_backup", { windowsDir: dir.value, backupPath: b.path }));
+  } catch (e) {
+    emit("result", { success: false, output: String(e), command: "sam_restore_backup" });
+  } finally {
+    restoring.value = false;
+    await loadUsers();
+  }
+}
 
 async function loadUsers() {
   loadingList.value = true;
@@ -33,6 +68,7 @@ async function loadUsers() {
     emit("result", { success: false, output: String(e), command: "sam_list_users" });
   } finally {
     loadingList.value = false;
+    await loadBackups();
   }
 }
 
@@ -60,7 +96,10 @@ async function act(u: SamUser, cmd: string, question: string, call: () => Promis
 }
 
 const clearPwd = (u: SamUser) =>
-  act(u, "sam_clear_password", "Faire SAUTER (blanchir) le mot de passe ? Le compte se connectera sans mot de passe.",
+  act(u, "sam_clear_password",
+    u.is_microsoft_account
+      ? "Ce compte est lié à un compte Microsoft : blanchir le mot de passe local ne suffit généralement pas (connexion par mot de passe en ligne ou PIN). Mieux vaut activer et promouvoir un compte local. Blanchir quand même ?"
+      : "Faire SAUTER (blanchir) le mot de passe ? Le compte se connectera sans mot de passe.",
     () => invoke<SamActionResult>("sam_clear_password", { windowsDir: dir.value, rid: u.rid }));
 
 const toggleEnabled = (u: SamUser) =>
@@ -97,7 +136,9 @@ async function tryCreate() {
         Édition directe de la ruche SAM d'une installation Windows <strong>hors ligne</strong>
         (jamais le Windows en cours). Blanchir un mot de passe, (dés)activer, déverrouiller,
         promouvoir administrateur ou supprimer un compte. Une sauvegarde horodatée de la SAM
-        est créée avant chaque écriture.
+        est créée avant chaque écriture, sur le disque de l'installation
+        (<code>System32\config\NiTriTe-sauvegardes</code>), et peut être restaurée ci-dessous.
+        Le dernier compte administrateur activé ne peut être ni supprimé, ni désactivé, ni rétrogradé.
       </p>
       <div class="form-group">
         <label class="form-label">Répertoire Windows cible :</label>
@@ -125,6 +166,7 @@ async function tryCreate() {
             <span v-if="u.is_admin" class="badge admin">Administrateur</span>
             <span v-if="u.locked" class="badge warn">Verrouillé</span>
             <span v-if="u.password_blank" class="badge warn">Sans mot de passe</span>
+            <span v-if="u.is_microsoft_account" class="badge builtin" title="Connexion par compte Microsoft : le mot de passe local n'est pas celui utilisé">Compte Microsoft</span>
             <span v-if="u.is_builtin" class="badge builtin">Intégré</span>
           </div>
         </div>
@@ -148,7 +190,16 @@ async function tryCreate() {
       </div>
     </div>
 
-    <div v-else-if="!loadingList" class="empty">
+    <div v-if="backups.length" class="backups">
+      <div class="backups-title">Sauvegardes de la SAM ({{ backups.length }})</div>
+      <div v-for="b in backups.slice(0, 8)" :key="b.path" class="backup-row">
+        <span class="backup-date">{{ backupDate(b) }}</span>
+        <span class="backup-size">{{ Math.round(b.size / 1024) }} Ko</span>
+        <NButton size="sm" variant="ghost" :loading="restoring" @click="restoreBackup(b)">Restaurer</NButton>
+      </div>
+    </div>
+
+    <div v-if="!users.length && !loadingList" class="empty">
       <Lock :size="26" style="opacity:.25" />
       <p>Chargez les comptes d'une installation Windows hors ligne pour commencer.</p>
     </div>
@@ -181,5 +232,10 @@ async function tryCreate() {
 .badge.builtin { color: var(--text-secondary); border-color: var(--border); background: var(--bg-tertiary); }
 .user-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.backups { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.backups-title { font-size: 12px; font-weight: 700; color: var(--text-primary); }
+.backup-row { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text-secondary); }
+.backup-date { flex: 1; min-width: 0; }
+.backup-size { font-family: monospace; color: var(--text-muted); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 30px; color: var(--text-muted); font-size: 13px; }
 </style>

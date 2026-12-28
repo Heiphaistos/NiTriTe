@@ -4,6 +4,7 @@ import { invoke, invokeRaw } from "@/utils/invoke";
 import NButton from "@/components/ui/NButton.vue";
 import NSpinner from "@/components/ui/NSpinner.vue";
 import NBadge from "@/components/ui/NBadge.vue";
+import JobInline from "@/components/shared/JobInline.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import {
   HardDrive, RefreshCw, Thermometer, Clock, Shield,
@@ -16,7 +17,13 @@ const notify = useNotificationStore();
 interface DiskSmartInfo {
   disk_index: number; label: string; health: string;
   temperature?: number; power_on_hours?: number; serial: string;
-  size_gb: number; media_type: string; wear_level?: number; reallocated_sectors?: number;
+  size_gb: number; media_type: string;
+  /** Usure en % consommé (0 = neuf). */
+  wear_level?: number | null;
+  /** Attribut SMART 5 ; absent si le disque ne l'expose pas (NVMe, boîtier USB). */
+  reallocated_sectors?: number | null;
+  pending_sectors?: number | null;
+  read_errors_total?: number | null;
   bus_type: string; is_removable: boolean;
 }
 interface PartitionDetail {
@@ -240,13 +247,48 @@ async function doScanLost(diskIdx: number) {
   scanningLost.value = true; scannedDisk.value = diskIdx;
   try {
     lostPartitions.value = await invoke<LostPartition[]>("scan_lost_partitions_cmd", { diskIndex: diskIdx });
-    if (lostPartitions.value.length === 0) notify.info("Aucune partition perdue", "Aucune région récupérable détectée sur ce disque.");
-    else notify.warning("Partitions perdues détectées", `${lostPartitions.value.length} région(s) trouvée(s).`);
+    if (lostPartitions.value.length === 0) notify.info("Aucune zone non allouée", "Tout l'espace de ce disque est attribué à une partition.");
+    else notify.info("Zones non allouées", `${lostPartitions.value.length} zone(s) sans partition sur ce disque.`);
   } catch (e: unknown) { notify.error("Erreur scan", String(e)); }
   finally { scanningLost.value = false; }
 }
 
 const fmtBytes = (b: number) => b >= 1_073_741_824 ? `${(b / 1_073_741_824).toFixed(1)} GB` : b >= 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : `${(b / 1024).toFixed(0)} KB`;
+
+// ── Test de surface (lecture seule) ─────────────────────────────────────────────
+interface SurfaceResult {
+  drive: string; total_blocks: number; tested_blocks: number; bad_blocks: number; slow_blocks: number;
+  error: string; cancelled: boolean;
+}
+const surfaceResult = ref<SurfaceResult | null>(null);
+const surfaceRunning = ref(false);
+
+async function doSurfaceTest(p: PartitionDetail) {
+  if (surfaceRunning.value || !p.letter) return;
+  surfaceRunning.value = true; surfaceResult.value = null;
+  try {
+    const r = await invokeRaw<SurfaceResult>("surface_test_volume_cmd", { driveLetter: p.letter });
+    surfaceResult.value = r;
+    if (r.error) notify.error("Test de surface impossible", r.error);
+    else if (r.cancelled) notify.warning("Test de surface arrêté", `${r.tested_blocks.toLocaleString("fr-FR")} blocs lus sur ${r.total_blocks.toLocaleString("fr-FR")}.`);
+    else if (r.bad_blocks > 0) notify.error(`Volume ${r.drive}: ${r.bad_blocks} bloc(s) illisible(s)`, "Sauvegardez les données et remplacez le disque.");
+    else notify.success(`Volume ${r.drive}: aucun bloc illisible`, `${r.total_blocks.toLocaleString("fr-FR")} blocs de 64 Ko lus${r.slow_blocks ? `, ${r.slow_blocks} lent(s)` : ""}.`);
+  } catch (e: unknown) { notify.error("Erreur test de surface", String(e)); }
+  finally { surfaceRunning.value = false; }
+}
+
+/** Disque et volume concernés, rappelés dans chaque fenêtre de confirmation. */
+function describePart(p: PartitionDetail | null): string {
+  if (!p) return "";
+  const bits = [
+    p.letter ? `Lecteur ${p.letter}` : `Partition ${p.part_index}`,
+    p.label ? `« ${p.label} »` : "sans nom",
+    formatGb(p.size_gb),
+    p.file_system || "",
+    `Disque ${p.disk_index} — ${p.disk_label || "sans nom"}${diskKind(p.disk_index) ? ` (${diskKind(p.disk_index)})` : ""}`,
+  ];
+  return bits.filter(Boolean).join(" · ");
+}
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 function formatGb(n: number) { return n >= 1000 ? `${(n / 1000).toFixed(1)} To` : `${n.toFixed(1)} Go`; }
@@ -316,27 +358,37 @@ function typeColor(t: string) {
           <div class="smart-stats">
             <div class="smart-stat">
               <span class="stat-label"><HardDrive :size="11" /> Type</span>
-              <span class="stat-val">{{ d.media_type || 'HDD' }}{{ d.bus_type ? ` · ${d.bus_type === 'USB' ? (d.is_removable ? 'Clé USB' : 'USB externe') : d.bus_type}` : '' }}</span>
+              <span class="stat-val">{{ d.media_type || 'Type inconnu' }}{{ d.bus_type ? ` · ${d.bus_type === 'USB' ? (d.is_removable ? 'Clé USB' : 'USB externe') : d.bus_type}` : '' }}</span>
             </div>
             <div class="smart-stat">
               <span class="stat-label"><Zap :size="11" /> Capacité</span>
               <span class="stat-val">{{ d.size_gb }} Go</span>
             </div>
-            <div v-if="d.temperature !== undefined" class="smart-stat" :class="{ warn: d.temperature > 55 }">
+            <div v-if="d.temperature != null" class="smart-stat" :class="{ warn: d.temperature > 55 }">
               <span class="stat-label"><Thermometer :size="11" /> Temp.</span>
               <span class="stat-val">{{ d.temperature }}°C</span>
             </div>
-            <div v-if="d.power_on_hours !== undefined" class="smart-stat">
+            <div v-if="d.power_on_hours != null" class="smart-stat">
               <span class="stat-label"><Clock :size="11" /> Heures</span>
-              <span class="stat-val">{{ d.power_on_hours.toLocaleString() }}h</span>
+              <span class="stat-val">{{ d.power_on_hours.toLocaleString("fr-FR") }} h</span>
             </div>
-            <div v-if="d.wear_level !== undefined" class="smart-stat" :class="{ warn: d.wear_level < 20 }">
+            <!-- Windows donne l'usure en % consommé (0 = neuf) : l'ancien affichage
+                 « X % restant » était inversé et alertait sur les SSD neufs. -->
+            <div v-if="d.wear_level != null" class="smart-stat" :class="{ warn: d.wear_level >= 80 }">
               <span class="stat-label"><Shield :size="11" /> Usure SSD</span>
-              <span class="stat-val">{{ d.wear_level }}% restant</span>
+              <span class="stat-val">{{ d.wear_level }} % usé · {{ Math.max(0, 100 - d.wear_level) }} % restant</span>
             </div>
-            <div v-if="d.reallocated_sectors !== undefined && d.reallocated_sectors > 0" class="smart-stat warn">
-              <span class="stat-label"><AlertTriangle :size="11" /> Secteurs</span>
-              <span class="stat-val">{{ d.reallocated_sectors }} réalloués</span>
+            <div class="smart-stat" :class="{ warn: (d.reallocated_sectors ?? 0) > 0 }">
+              <span class="stat-label"><AlertTriangle :size="11" /> Secteurs réalloués</span>
+              <span class="stat-val">{{ d.reallocated_sectors != null ? d.reallocated_sectors.toLocaleString("fr-FR") : "non exposé par ce disque" }}</span>
+            </div>
+            <div v-if="d.pending_sectors != null" class="smart-stat" :class="{ warn: d.pending_sectors > 0 }">
+              <span class="stat-label"><AlertTriangle :size="11" /> Secteurs en attente</span>
+              <span class="stat-val">{{ d.pending_sectors.toLocaleString("fr-FR") }}</span>
+            </div>
+            <div v-if="d.read_errors_total != null && d.read_errors_total > 0" class="smart-stat">
+              <span class="stat-label"><Activity :size="11" /> Erreurs de lecture (total)</span>
+              <span class="stat-val">{{ d.read_errors_total.toLocaleString("fr-FR") }}</span>
             </div>
           </div>
         </div>
@@ -357,8 +409,8 @@ function typeColor(t: string) {
               <NButton variant="ghost" size="sm" @click="openMbr(group.idx, 'restore')" title="Restaurer MBR">
                 <Upload :size="11" /> MBR ↑
               </NButton>
-              <NButton variant="ghost" size="sm" :loading="scanningLost && scannedDisk === group.idx" @click="doScanLost(group.idx)" title="Scanner partitions perdues">
-                <Search :size="11" /> Partitions perdues
+              <NButton variant="ghost" size="sm" :loading="scanningLost && scannedDisk === group.idx" @click="doScanLost(group.idx)" title="Repérer les zones du disque sans partition">
+                <Search :size="11" /> Zones non allouées
               </NButton>
               <NButton variant="ghost" size="sm" @click="openInit(group.idx, group.label)">
                 <RotateCcw :size="11" /> Initialiser
@@ -396,8 +448,9 @@ function typeColor(t: string) {
                 </template>
                 <!-- Partition existante → actions -->
                 <template v-else>
-                  <NButton v-if="!p.is_system && !p.is_boot && p.letter" variant="ghost" size="sm" @click="openFormat(p)" title="Formater"><Zap :size="11" /></NButton>
+                  <NButton v-if="!p.is_system && !p.is_boot && p.letter" variant="ghost" size="sm" style="color:var(--warning)" @click="openFormat(p)" title="Formater (efface tout le volume)" aria-label="Formater"><Zap :size="11" /></NButton>
                   <NButton variant="ghost" size="sm" @click="openLetter(p)" title="Assigner une lettre"><Edit2 :size="11" /></NButton>
+                  <NButton v-if="p.letter" variant="ghost" size="sm" :disabled="surfaceRunning" @click="doSurfaceTest(p)" title="Test de surface : lit tout le volume, n'écrit rien"><Activity :size="11" /></NButton>
                   <NButton v-if="!p.is_system && !p.is_boot && p.file_system === 'NTFS'" variant="ghost" size="sm" @click="openResize(p)" title="Redimensionner"><Maximize2 :size="11" /></NButton>
                   <NButton v-if="!p.is_system && !p.is_boot" variant="ghost" size="sm" style="color:var(--danger)" @click="openDelete(p)" title="Supprimer"><Trash2 :size="11" /></NButton>
                 </template>
@@ -407,17 +460,27 @@ function typeColor(t: string) {
         </div>
       </div>
 
+      <!-- ══ TEST DE SURFACE ══ -->
+      <JobInline kind="surface" />
+      <div v-if="surfaceResult && !surfaceResult.error" class="surface-result" :class="surfaceResult.bad_blocks > 0 ? 'bad' : surfaceResult.cancelled ? 'partial' : 'ok'">
+        <strong>Test de surface du volume {{ surfaceResult.drive }}:</strong>
+        {{ surfaceResult.tested_blocks.toLocaleString("fr-FR") }} bloc(s) de 64 Ko lus sur {{ surfaceResult.total_blocks.toLocaleString("fr-FR") }}
+        — {{ surfaceResult.bad_blocks }} illisible(s), {{ surfaceResult.slow_blocks }} lent(s) (plus de 200 ms).
+        <template v-if="surfaceResult.cancelled"> Test arrêté : le reste du volume n'a pas été vérifié.</template>
+      </div>
+
       <!-- ══ PARTITIONS PERDUES ══ -->
       <template v-if="lostPartitions.length > 0">
         <div class="section-label" style="margin-top:12px;color:var(--warning)">
-          <AlertTriangle :size="12" /> Régions récupérables détectées (Disque {{ scannedDisk }})
+          <AlertTriangle :size="12" /> Zones non allouées (Disque {{ scannedDisk }})
         </div>
+        <p class="lost-note">Ces zones n'appartiennent à aucune partition. Si une partition a disparu, ne créez rien dessus : utilisez TestDisk pour rechercher et restaurer l'ancienne table de partitions.</p>
         <div class="lost-list">
           <div v-for="lp in lostPartitions" :key="lp.offset_bytes" class="lost-item">
             <Activity :size="14" style="color:var(--warning);flex-shrink:0" />
             <div class="lost-info">
               <span class="lost-desc">{{ lp.description }}</span>
-              <span class="lost-meta">{{ lp.fs_hint }} — offset {{ fmtBytes(lp.offset_bytes) }} — taille {{ fmtBytes(lp.size_bytes) }}</span>
+              <span class="lost-meta">{{ lp.fs_hint }} — début à {{ fmtBytes(lp.offset_bytes) }} — taille {{ fmtBytes(lp.size_bytes) }}</span>
             </div>
             <NBadge variant="warning">{{ lp.signature }}</NBadge>
           </div>
@@ -430,7 +493,8 @@ function typeColor(t: string) {
       <div v-if="modalFormat" class="modal-backdrop" @click.self="modalFormat = false">
         <div class="modal">
           <p class="modal-title"><Zap :size="14" /> Formater {{ targetPart?.letter }}</p>
-          <p class="modal-warn">⚠ Toutes les données sur ce lecteur seront <strong>effacées définitivement</strong>.</p>
+          <p class="modal-target">{{ describePart(targetPart) }}</p>
+          <p class="modal-warn">⚠ Toutes les données sur ce lecteur seront <strong>effacées définitivement</strong>. Vérifiez le nom, la taille et le disque ci-dessus.</p>
           <div class="field"><label>Système de fichiers</label>
             <select v-model="fmtFs" class="sel">
               <option>NTFS</option><option>FAT32</option><option>exFAT</option>
@@ -482,6 +546,7 @@ function typeColor(t: string) {
       <div v-if="modalDelete" class="modal-backdrop" @click.self="modalDelete = false">
         <div class="modal">
           <p class="modal-title" style="color:var(--danger)"><Trash2 :size="14" /> Supprimer la partition</p>
+          <p class="modal-target">{{ describePart(targetPart) }}</p>
           <p class="modal-warn">⚠ <strong>Action irréversible.</strong> Toutes les données sur {{ targetPart?.letter || `partition ${targetPart?.part_index}` }} seront perdues.</p>
           <div class="field"><label>Tapez <code>SUPPRIMER</code> pour confirmer</label>
             <input v-model="confirmTxt" class="inp" placeholder="SUPPRIMER" />
@@ -497,7 +562,8 @@ function typeColor(t: string) {
       <div v-if="modalInit" class="modal-backdrop" @click.self="modalInit = false">
         <div class="modal">
           <p class="modal-title" style="color:var(--warning)"><RotateCcw :size="14" /> Initialiser le disque {{ targetPart?.disk_index }}</p>
-          <p class="modal-warn">⚠ <strong>Action irréversible.</strong> Toutes les données et partitions seront effacées.</p>
+          <p class="modal-target">Disque {{ targetPart?.disk_index }} — {{ targetPart?.disk_label || "sans nom" }}{{ targetPart && diskKind(targetPart.disk_index) ? ` (${diskKind(targetPart.disk_index)})` : "" }}</p>
+          <p class="modal-warn">⚠ N'est possible que sur un disque vierge (non initialisé). NiTriTe refuse d'initialiser un disque qui contient déjà des partitions ou le disque de Windows.</p>
           <div class="field"><label>Table de partitions</label>
             <select v-model="initStyle" class="sel">
               <option value="GPT">GPT (recommandé — UEFI)</option>
@@ -517,6 +583,7 @@ function typeColor(t: string) {
       <div v-if="modalResize" class="modal-backdrop" @click.self="modalResize = false">
         <div class="modal">
           <p class="modal-title"><Maximize2 :size="14" /> Redimensionner {{ targetPart?.letter }}</p>
+          <p class="modal-target">{{ describePart(targetPart) }}</p>
           <div v-if="resizeLimits" class="resize-info">
             <span>Min : {{ Math.round(resizeLimits.min_bytes / 1_048_576) }} Mo</span>
             <span>Actuel : {{ Math.round(resizeLimits.current_bytes / 1_048_576) }} Mo</span>
@@ -607,7 +674,11 @@ function typeColor(t: string) {
 .parts-table { overflow-x: auto; }
 .part-row {
   display: grid;
-  grid-template-columns: 50px 1fr 75px 130px 55px 80px 85px auto;
+  /* Dernière colonne à largeur fixe : en « auto », chaque ligne calculait
+     sa propre largeur d'actions et toutes les colonnes se décalaient par
+     rapport à l'en-tête. */
+  grid-template-columns: 50px minmax(120px, 1fr) 80px 130px 55px 80px 85px 190px;
+  min-width: 860px;
   align-items: center; gap: 8px; padding: 7px 14px;
   border-top: 1px solid var(--border); font-size: 12px;
 }
@@ -626,7 +697,8 @@ function typeColor(t: string) {
 .part-fs { color: var(--text-muted); font-family: monospace; font-size: 11px; }
 .part-type { font-size: 11px; font-weight: 600; }
 .part-health { }
-.part-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.part-actions { display: flex; gap: 4px; flex-shrink: 0; justify-content: flex-end; }
+.part-row.hdr > span:last-child { text-align: right; }
 .badge-mini { font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 3px; }
 .badge-mini.boot { background: var(--warning-muted); color: var(--warning); }
 .badge-mini.sys  { background: var(--danger-muted);  color: var(--danger); }
@@ -660,6 +732,12 @@ code { font-family: monospace; background: var(--bg-tertiary); padding: 1px 5px;
 
 /* Lost partitions */
 .lost-list { display: flex; flex-direction: column; gap: 6px; }
+.lost-note { margin: 0 0 6px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.modal-target { margin: 0; padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-tertiary); font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--text-primary); overflow-wrap: anywhere; }
+.surface-result { margin-top: 10px; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
+.surface-result.ok { border-color: var(--success); }
+.surface-result.bad { border-color: var(--danger); color: var(--danger); }
+.surface-result.partial { border-color: var(--warning); }
 .lost-item { display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--warning) 6%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 25%, transparent); border-radius: var(--radius-md); padding: 10px 14px; }
 .lost-info { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .lost-desc { font-size: 13px; font-weight: 600; color: var(--text-primary); }

@@ -58,6 +58,10 @@ pub fn clean_temp_files() -> Result<CleanupResult, NiTriTeError> {
 
     let mut freed: u64 = 0;
     let mut skipped: u32 = 0;
+    let mut recent: u32 = 0;
+    // Les fichiers de moins de 24 h sont conservés : un installeur ou une mise
+    // à jour en attente de redémarrage y garde ce dont il a besoin.
+    let limit = std::time::SystemTime::now() - std::time::Duration::from_secs(24 * 3600);
 
     for entry in entries.flatten() {
         if let Ok(meta) = entry.metadata() {
@@ -68,6 +72,10 @@ pub fn clean_temp_files() -> Result<CleanupResult, NiTriTeError> {
                 // résultat (let _ = ...), donc un fichier verrouillé (cas
                 // courant pour %TEMP% : cache navigateur, app en cours)
                 // était compté comme libéré alors qu'il ne l'était pas.
+                if meta.modified().map(|m| m > limit).unwrap_or(true) {
+                    recent += 1;
+                    continue;
+                }
                 match std::fs::remove_file(entry.path()) {
                     Ok(()) => freed += meta.len(),
                     Err(_) => skipped += 1,
@@ -76,11 +84,13 @@ pub fn clean_temp_files() -> Result<CleanupResult, NiTriTeError> {
         }
     }
 
-    let message = if skipped > 0 {
-        format!("{:.1} MB liberes ({} fichier(s) verrouille(s) ignore(s))", freed as f64 / 1_048_576.0, skipped)
-    } else {
-        format!("{:.1} MB liberes", freed as f64 / 1_048_576.0)
-    };
+    let mut message = format!("{:.1} MB liberes", freed as f64 / 1_048_576.0);
+    if skipped > 0 {
+        message.push_str(&format!(" ({} fichier(s) verrouille(s) ignore(s))", skipped));
+    }
+    if recent > 0 {
+        message.push_str(&format!(" - {} fichier(s) de moins de 24 h conserve(s)", recent));
+    }
 
     Ok(CleanupResult {
         action: "Supprimer fichiers temporaires".into(),

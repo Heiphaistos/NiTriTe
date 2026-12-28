@@ -449,12 +449,23 @@ pub fn collect_startup_programs() -> Vec<StartupProgram> {
     {
         let ps = r#"
 $result = @()
+# État réel : clé StartupApproved de Windows (octet 0 pair = activé, impair =
+# désactivé), celle du Gestionnaire des tâches. Avant, tout était annoncé
+# « activé », même une entrée désactivée par le client.
+function Test-Approved($hive, $sub, $name) {
+    if (-not $sub) { return $true }
+    try {
+        $v = (Get-ItemProperty -LiteralPath "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\$sub" -Name $name -ErrorAction Stop).$name
+        if ($v -is [byte[]] -and $v.Length -gt 0) { return (($v[0] -band 1) -eq 0) }
+    } catch {}
+    return $true
+}
 $keys = @(
-    @{ Key="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; Loc="HKCU\Run"; User="Utilisateur courant" },
-    @{ Key="HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; Loc="HKLM\Run"; User="Tous les utilisateurs" },
-    @{ Key="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"; Loc="HKCU\RunOnce"; User="Utilisateur courant" },
-    @{ Key="HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"; Loc="HKLM\RunOnce"; User="Tous les utilisateurs" },
-    @{ Key="HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"; Loc="HKLM\Run (x86)"; User="Tous les utilisateurs" }
+    @{ Key="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; Loc="HKCU\Run"; User="Utilisateur courant"; Hive="HKCU:"; Sub="Run" },
+    @{ Key="HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; Loc="HKLM\Run"; User="Tous les utilisateurs"; Hive="HKLM:"; Sub="Run" },
+    @{ Key="HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"; Loc="HKCU\RunOnce"; User="Utilisateur courant"; Hive="HKCU:"; Sub="" },
+    @{ Key="HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"; Loc="HKLM\RunOnce"; User="Tous les utilisateurs"; Hive="HKLM:"; Sub="" },
+    @{ Key="HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"; Loc="HKLM\Run (x86)"; User="Tous les utilisateurs"; Hive="HKLM:"; Sub="Run32" }
 )
 foreach ($k in $keys) {
     try {
@@ -466,7 +477,22 @@ foreach ($k in $keys) {
                     Command = $_.Value
                     Location = $k.Loc
                     User = $k.User
-                    Enabled = $true
+                    Enabled = (Test-Approved $k.Hive $k.Sub $_.Name)
+                }
+            }
+        }
+    } catch {}
+}
+# Entrées retirées de Run par les anciennes versions de NiTriTe (remise
+# SOFTWARE\NiTriTe\DisabledRun) : listées comme désactivées pour pouvoir être réactivées.
+foreach ($h in @(@{ Hive="HKCU:"; Loc="HKCU\Run"; User="Utilisateur courant" }, @{ Hive="HKLM:"; Loc="HKLM\Run"; User="Tous les utilisateurs" })) {
+    try {
+        $stash = Get-ItemProperty -LiteralPath "$($h.Hive)\SOFTWARE\NiTriTe\DisabledRun" -ErrorAction SilentlyContinue
+        if ($stash) {
+            $stash.PSObject.Properties | Where-Object { $_.Name -notlike "PS*" } | ForEach-Object {
+                $n = $_.Name
+                if (-not ($result | Where-Object { $_.Name -eq $n -and $_.Location -eq $h.Loc })) {
+                    $result += [PSCustomObject]@{ Name = $n; Command = [string]$_.Value; Location = $h.Loc; User = $h.User; Enabled = $false }
                 }
             }
         }
@@ -474,18 +500,18 @@ foreach ($k in $keys) {
 }
 # Startup folders
 $startupPaths = @(
-    @{ Path=[System.Environment]::GetFolderPath("Startup"); Loc="Dossier démarrage utilisateur"; User="Courant" },
-    @{ Path=[System.Environment]::GetFolderPath("CommonStartup"); Loc="Dossier démarrage commun"; User="Tous" }
+    @{ Path=[System.Environment]::GetFolderPath("Startup"); Loc="Dossier démarrage utilisateur"; User="Courant"; Hive="HKCU:" },
+    @{ Path=[System.Environment]::GetFolderPath("CommonStartup"); Loc="Dossier démarrage commun"; User="Tous"; Hive="HKLM:" }
 )
 foreach ($sp in $startupPaths) {
     if (Test-Path $sp.Path) {
-        Get-ChildItem $sp.Path -File -ErrorAction SilentlyContinue | ForEach-Object {
+        Get-ChildItem $sp.Path -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' } | ForEach-Object {
             $result += [PSCustomObject]@{
                 Name = $_.BaseName
                 Command = $_.FullName
                 Location = $sp.Loc
                 User = $sp.User
-                Enabled = $true
+                Enabled = (Test-Approved $sp.Hive 'StartupFolder' $_.Name)
             }
         }
     }
@@ -539,11 +565,18 @@ pub struct SmartDiskInfo {
     pub size_gb: f64,
     pub temperature: i32,
     pub wear_level: i32,
-    pub read_errors_uncorrected: u64,
-    pub write_errors_uncorrected: u64,
+    /// -1 = compteur non fourni par le disque (ne pas afficher « aucune »).
+    pub read_errors_uncorrected: i64,
+    /// -1 = compteur non fourni par le disque.
+    pub write_errors_uncorrected: i64,
     pub power_on_hours: u64,
     pub start_stop_cycles: u64,
-    pub reallocated_sectors: u64,
+    /// Attribut SMART 5. -1 = non exposé par le disque (NVMe, boîtier USB…).
+    pub reallocated_sectors: i64,
+    /// Attribut SMART 197 (secteurs en attente). -1 = non exposé.
+    pub pending_sectors: i64,
+    /// Attribut SMART 198 (secteurs irrécupérables). -1 = non exposé.
+    pub offline_uncorrectable: i64,
 }
 
 pub fn collect_smart_info() -> Vec<SmartDiskInfo> {
@@ -551,43 +584,45 @@ pub fn collect_smart_info() -> Vec<SmartDiskInfo> {
     {
         // Chaque Get-StorageReliabilityCounter est wrappé dans un job avec timeout 6s
         // pour éviter de bloquer indéfiniment sur des contrôleurs RAID/USB
-        let ps = r#"
-try {
+        let ps = format!(r#"{smart_map}
+try {{
     $disks = Get-PhysicalDisk -ErrorAction SilentlyContinue
-    if (-not $disks) { Write-Output '[]'; exit }
+    if (-not $disks) {{ Write-Output '[]'; exit }}
     $result = @()
-    foreach ($disk in $disks) {
+    foreach ($disk in $disks) {{
         $rc = $null
-        try {
-            $job = Start-Job -ScriptBlock {
+        try {{
+            $job = Start-Job -ScriptBlock {{
                 param($d) Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction SilentlyContinue
-            } -ArgumentList $disk
+            }} -ArgumentList $disk
             $done = $job | Wait-Job -Timeout 6
-            if ($done) { $rc = Receive-Job $job -ErrorAction SilentlyContinue }
+            if ($done) {{ $rc = Receive-Job $job -ErrorAction SilentlyContinue }}
             Remove-Job $job -Force -ErrorAction SilentlyContinue
-        } catch {}
-        $result += [PSCustomObject]@{
+        }} catch {{}}
+        $idx = -1
+        try {{ $idx = [int]$disk.DeviceId }} catch {{}}
+        $result += [PSCustomObject]@{{
             id      = [string]$disk.DeviceId
             name    = [string]$disk.FriendlyName
             mtype   = [string]$disk.MediaType
             health  = [string]$disk.HealthStatus
             opstat  = [string]$disk.OperationalStatus
             size    = [long]$disk.Size
-            temp    = if ($rc -and $rc.Temperature)              { [int]$rc.Temperature }                  else { -1 }
-            wear    = if ($rc -and $null -ne $rc.Wear)           { [int]$rc.Wear }                         else { -1 }
-            rderr   = if ($rc -and $rc.ReadErrorsUncorrected)   { [long]$rc.ReadErrorsUncorrected }        else { 0 }
-            wrerr   = if ($rc -and $rc.WriteErrorsUncorrected)  { [long]$rc.WriteErrorsUncorrected }       else { 0 }
-            poh     = if ($rc -and $rc.PowerOnHours)            { [long]$rc.PowerOnHours }                else { 0 }
-            ssc     = if ($rc -and $rc.StartStopCycleCount)     { [long]$rc.StartStopCycleCount }         else { 0 }
-            realloc = if ($rc -and $rc.ReallocatedSectors)      { [long]$rc.ReallocatedSectors }          else { 0 }
-        }
-    }
+            temp    = if ($rc -and $rc.Temperature)              {{ [int]$rc.Temperature }}                  else {{ -1 }}
+            wear    = if ($rc -and $null -ne $rc.Wear)           {{ [int]$rc.Wear }}                         else {{ -1 }}
+            rderr   = if ($rc -and $null -ne $rc.ReadErrorsUncorrected)  {{ [long]$rc.ReadErrorsUncorrected }}  else {{ -1 }}
+            wrerr   = if ($rc -and $null -ne $rc.WriteErrorsUncorrected) {{ [long]$rc.WriteErrorsUncorrected }} else {{ -1 }}
+            poh     = if ($rc -and $rc.PowerOnHours)            {{ [long]$rc.PowerOnHours }}                else {{ 0 }}
+            ssc     = if ($rc -and $rc.StartStopCycleCount)     {{ [long]$rc.StartStopCycleCount }}         else {{ 0 }}
+            smart   = if ($__smart.ContainsKey($idx))            {{ [string]$__smart[$idx] }}                 else {{ '' }}
+        }}
+    }}
     $result | ConvertTo-Json -Compress
-} catch { Write-Output '[]' }
-"#;
+}} catch {{ Write-Output '[]' }}
+"#, smart_map = crate::system::smart_attr::PS_SMART_MAP);
         use std::io::Read;
         let mut child = match std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", ps])
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
             .creation_flags(0x08000000)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
@@ -611,7 +646,10 @@ try {
                     if trimmed.is_empty() || trimmed == "[]" { return vec![]; }
                     let json_text = if trimmed.starts_with('{') { format!("[{}]", trimmed) } else { trimmed.to_string() };
                     if let Ok(items) = serde_json::from_str::<Vec<serde_json::Value>>(&json_text) {
-                        return items.into_iter().map(|v| SmartDiskInfo {
+                        return items.into_iter().map(|v| {
+                            let ata = crate::system::smart_attr::parse_hex(v["smart"].as_str().unwrap_or(""));
+                            let opt = |x: Option<u64>| x.map(|n| n as i64).unwrap_or(-1);
+                            SmartDiskInfo {
                             device_id: v["id"].as_str().unwrap_or("").to_string(),
                             name: v["name"].as_str().unwrap_or("").to_string(),
                             media_type: v["mtype"].as_str().unwrap_or("").to_string(),
@@ -620,12 +658,14 @@ try {
                             size_gb: (v["size"].as_f64().unwrap_or(0.0) / 1_073_741_824.0 * 10.0).round() / 10.0,
                             temperature: v["temp"].as_i64().unwrap_or(-1) as i32,
                             wear_level: v["wear"].as_i64().unwrap_or(-1) as i32,
-                            read_errors_uncorrected: v["rderr"].as_u64().unwrap_or(0),
-                            write_errors_uncorrected: v["wrerr"].as_u64().unwrap_or(0),
+                            read_errors_uncorrected: v["rderr"].as_i64().unwrap_or(-1),
+                            write_errors_uncorrected: v["wrerr"].as_i64().unwrap_or(-1),
                             power_on_hours: v["poh"].as_u64().unwrap_or(0),
                             start_stop_cycles: v["ssc"].as_u64().unwrap_or(0),
-                            reallocated_sectors: v["realloc"].as_u64().unwrap_or(0),
-                        }).collect();
+                            reallocated_sectors: opt(ata.reallocated),
+                            pending_sectors: opt(ata.pending),
+                            offline_uncorrectable: opt(ata.offline_uncorrectable),
+                        }}).collect();
                     }
                     return vec![];
                 }

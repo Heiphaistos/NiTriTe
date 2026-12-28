@@ -398,6 +398,15 @@ pub fn run_extra_action(action: &str) -> DebloatResult {
             if ($n -eq 0) { throw "DNS non modifie (droits administrateur requis ?)" }
             Write-Output "DNS Cloudflare (1.1.1.1 / 1.0.0.1) configure sur $n interface(s)"
         "#),
+        // Retour arrière des deux boutons DNS : serveurs fournis par la box (DHCP).
+        "reset_dns_auto" => run_ps(r#"
+            $n = 0
+            Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object {
+                try { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ResetServerAddresses -ErrorAction Stop; $n++ } catch {}
+            }
+            if ($n -eq 0) { throw "DNS non modifie (droits administrateur requis ?)" }
+            Write-Output "DNS automatique (DHCP) retabli sur $n interface(s)"
+        "#),
         "optimize_mtu" => run_ps(r#"
             $n = 0
             foreach ($a in (Get-NetAdapter -Physical | Where-Object Status -eq 'Up')) {

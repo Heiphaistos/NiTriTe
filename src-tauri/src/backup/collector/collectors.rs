@@ -21,7 +21,6 @@ $cats = @{
     'USB'          = 'Controleurs USB'
     'AudioEndpoint'= 'Audio'
     'Media'        = 'Multimedia'
-    'MEDIA'        = 'Multimedia'
     'HDC'          = 'Controleurs disque'
     'SCSIAdapter'  = 'Controleurs SCSI / NVMe'
     'Mouse'        = 'Souris'
@@ -123,45 +122,31 @@ pub fn collect_browser_bookmarks(browser_subpath: &str) -> Result<String, NiTriT
 }
 
 pub fn collect_windows_license() -> Result<String, NiTriTeError> {
-    // Méthode 1 : clé OEM gravée dans le BIOS/UEFI (laptops OEM)
+    use crate::system::product_key::{windows_registry_key, RegistryKey};
+
+    // Méthode 1 : clé OEM gravée dans le firmware (portables et PC de marque).
     let oem_out = Command::new("powershell")
         .args(["-NoProfile", "-Command",
             "$k=(Get-WmiObject SoftwareLicensingService -EA SilentlyContinue).OA3xOriginalProductKey; if($k -and $k.Trim().Length -gt 0){$k.Trim()} else {''}"])
         .creation_flags(0x08000000).output_timeout()?;
     let oem_key = crate::maintenance::commands::decode_output(&oem_out.stdout).trim().to_string();
 
-    // Méthode 2 : décode DigitalProductId depuis le registre (fonctionne retail, volume, KMS/Massgrave)
-    let decode_script = concat!(
-        "$m='BCDFGHJKMPQRTVWXY2346789';",
-        "$d=Get-ItemPropertyValue 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -Name DigitalProductId -EA SilentlyContinue;",
-        "if($d -and $d.Count -ge 67){",
-          "$k=$d[52..66]; $r='';",
-          "for($i=24;$i -ge 0;$i--){",
-            "$n=0;",
-            "for($j=14;$j -ge 0;$j--){$n=$n*256 -bxor $k[$j];$k[$j]=[math]::Floor($n/24);$n=$n%24};",
-            "$r=$m[$n]+$r;",
-            "if((24-$i)%5 -eq 0 -and $i -ne 0 -and $i -ne 24){$r='-'+$r}",
-          "};",
-          "$r",
-        "}else{''}"
-    );
-    let reg_out = Command::new("powershell")
-        .args(["-NoProfile", "-Command", decode_script])
-        .creation_flags(0x08000000).output_timeout()?;
-    let reg_key = crate::maintenance::commands::decode_output(&reg_out.stdout).trim().to_string();
+    // Méthode 2 : clé du registre (DigitalProductId), décodée avec l'algorithme
+    // Windows 8+ et classée : propre à la machine, ou générique.
+    let reg_key = windows_registry_key();
 
-    // Méthode 3 : slmgr /dli — statut lisible (fonctionne avec Massgrave HWID/KMS38)
+    // Méthode 3 : slmgr /dli — statut lisible.
     let slmgr_out = Command::new("cscript")
-        .args(["//nologo", "C:\\Windows\\System32\\slmgr.vbs", "/dli"])
+        .args(["//nologo", &format!("{}\\System32\\slmgr.vbs", std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())), "/dli"])
         .creation_flags(0x08000000).output_timeout();
     let slmgr = if let Ok(o) = slmgr_out {
         crate::maintenance::commands::decode_output(&o.stdout).trim().to_string()
     } else { String::new() };
 
-    // Méthode 4 : informations WMI (canal, clé partielle)
+    // Méthode 4 : informations WMI (édition, clé partielle installée, canal, statut).
     let wmi_out = Command::new("powershell")
         .args(["-NoProfile", "-Command",
-            "Get-WmiObject SoftwareLicensingProduct -EA SilentlyContinue | Where-Object {$_.PartialProductKey -and $_.Name -like '*Windows*'} | Select-Object -First 1 | ForEach-Object { \"Edition         : \" + $_.Name; \"Cle partielle   : ...\" + $_.PartialProductKey; \"Canal           : \" + $_.LicenseFamily; \"Statut          : \" + $(switch($_.LicenseStatus){0{'Non licence'} 1{'ACTIVE'} 2{'Grace period'} 3{'Modifie (tampered)'} 4{'Notification'} 5{'Grace etendue'} default{'Inconnu'}}) }"])
+            "$OutputEncoding=[System.Text.Encoding]::UTF8;[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;Get-WmiObject SoftwareLicensingProduct -EA SilentlyContinue | Where-Object {$_.PartialProductKey -and $_.Name -like '*Windows*'} | Select-Object -First 1 | ForEach-Object { \"Edition              : \" + $_.Name; \"Cle installee (fin)  : XXXXX-XXXXX-XXXXX-XXXXX-\" + $_.PartialProductKey; \"Canal                : \" + $_.ProductKeyChannel; \"Statut               : \" + $(switch($_.LicenseStatus){0{'Non licence'} 1{'ACTIVE'} 2{'Periode de grace'} 3{'Periode de grace (materiel modifie)'} 4{'Notification'} 5{'Periode de grace etendue'} default{\"code $($_.LicenseStatus)\"}}) }"])
         .creation_flags(0x08000000).output_timeout()?;
     let wmi = crate::maintenance::commands::decode_output(&wmi_out.stdout).trim().to_string();
 
@@ -171,13 +156,25 @@ pub fn collect_windows_license() -> Result<String, NiTriTeError> {
     r.push_str("╚══════════════════════════════════════╝\n\n");
 
     if !oem_key.is_empty() {
-        r.push_str(&format!("Cle OEM (BIOS)  : {}\n", oem_key));
+        r.push_str(&format!("Cle OEM (firmware)   : {}\n", oem_key));
+        r.push_str("                       Cle du constructeur : Windows la relit seul a la reinstallation de la meme edition.\n");
     }
-    if !reg_key.is_empty() && reg_key != "DigitalProductId introuvable" {
-        r.push_str(&format!("Cle registre    : {}\n", reg_key));
-    }
-    if oem_key.is_empty() && (reg_key.is_empty() || reg_key == "DigitalProductId introuvable") {
-        r.push_str("Cle produit     : Non disponible (activation par hardware ID ou KMS)\n");
+    match &reg_key {
+        RegistryKey::Unique(k) => {
+            r.push_str(&format!("Cle du registre      : {}\n", k));
+            r.push_str("                       Cle propre a cette machine : A CONSERVER pour la reinstallation.\n");
+        }
+        RegistryKey::Generic { key, edition } => {
+            r.push_str(&format!("Cle du registre      : {} (cle generique {})\n", key, edition));
+            r.push_str("                       Ce n'est PAS la licence : la machine est activee par licence numerique\n");
+            r.push_str("                       (liee au materiel ou au compte Microsoft) ou en volume. Rien a ressaisir :\n");
+            r.push_str("                       reinstaller la meme edition et se connecter a Internet.\n");
+        }
+        RegistryKey::Absent => {
+            if oem_key.is_empty() {
+                r.push_str("Cle produit          : aucune cle lisible sur cette machine (ni firmware, ni registre).\n");
+            }
+        }
     }
     if !wmi.is_empty() {
         r.push('\n');
@@ -192,43 +189,46 @@ pub fn collect_windows_license() -> Result<String, NiTriTeError> {
 }
 
 pub fn collect_bitlocker_keys() -> Result<String, NiTriTeError> {
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-Command", "Get-BitLockerVolume -ErrorAction SilentlyContinue | Select-Object MountPoint, VolumeStatus, EncryptionPercentage, KeyProtector | ConvertTo-Json"])
-        .creation_flags(0x08000000).output_timeout()?;
-    Ok(crate::maintenance::commands::decode_output(&output.stdout))
+    let report = crate::system::bitlocker::collect();
+    // Lecture impossible : c'est un ÉCHEC de la sauvegarde de cet élément, pas
+    // un « rien à sauvegarder » — le technicien doit le voir avant de réinstaller.
+    if !report.read_ok {
+        return Err(NiTriTeError::System(report.error));
+    }
+    let mut r = String::new();
+    r.push_str("╔══════════════════════════════════════╗\n");
+    r.push_str("║   BITLOCKER — CLES DE RECUPERATION   ║\n");
+    r.push_str("╚══════════════════════════════════════╝\n\n");
+    r.push_str(&crate::system::bitlocker::render_text(&report));
+    r.push_str("\nL'identifiant de cle est celui que Windows affiche sur l'ecran de recuperation BitLocker.\n");
+    r.push_str("Conservez ce fichier hors du disque chiffre (cle USB, impression, compte Microsoft).\n");
+    Ok(r)
 }
 
 pub fn collect_office_license() -> Result<String, NiTriTeError> {
-    // Méthode 1 : DigitalProductId dans les chemins MSI classiques
-    let decode_script = concat!(
-        "$m='BCDFGHJKMPQRTVWXY2346789';",
-        "$paths=@('HKLM:\\SOFTWARE\\Microsoft\\Office\\*\\Registration','HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Office\\*\\Registration');",
-        "$found=$false;",
-        "foreach($p in $paths){",
-          "Get-ChildItem $p -EA SilentlyContinue | ForEach-Object {",
-            "$reg=Get-ItemProperty $_.PSPath -EA SilentlyContinue;",
-            "$name=if($reg.ProductName){$reg.ProductName}else{'Microsoft Office'};",
-            "$dpid=$reg.DigitalProductID;",
-            "if($dpid -and $dpid.Count -ge 67){",
-              "$k=$dpid[52..66]; $r='';",
-              "for($i=24;$i -ge 0;$i--){",
-                "$n=0;",
-                "for($j=14;$j -ge 0;$j--){$n=$n*256 -bxor $k[$j];$k[$j]=[math]::Floor($n/24);$n=$n%24};",
-                "$r=$m[$n]+$r;",
-                "if((24-$i)%5 -eq 0 -and $i -ne 0 -and $i -ne 24){$r='-'+$r}",
-              "};",
-              "\"Produit  : $name\";\"Cle      : $r\";'';$found=$true",
-            "}",
-          "}",
-        "};",
-        "if(-not $found){'(Aucune cle MSI trouvee — voir section Click-to-Run ci-dessous)'}"
-    );
-    let reg_out = Command::new("powershell")
-        .args(["-NoProfile", "-Command", decode_script])
-        .creation_flags(0x08000000).output_timeout()?;
-    let reg_keys = crate::maintenance::commands::decode_output(&reg_out.stdout).trim().to_string();
+    // Méthode 1 : clé complète dans le registre — Office 2010 et antérieurs
+    // uniquement. Office 2013+ ne conserve que les 5 derniers caractères :
+    // décoder son DigitalProductID donnerait une clé fausse.
+    let full_keys = crate::system::product_key::office_registry_keys();
 
-    // Méthode 2 : Click-to-Run / Office 365 / Massgrave
+    // Méthode 2 : licences Office installées (5 derniers caractères, statut).
+    let partial_out = Command::new("powershell")
+        .args(["-NoProfile", "-Command", concat!(
+            "$OutputEncoding=[System.Text.Encoding]::UTF8;[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;",
+            "Get-WmiObject -Query \"SELECT Name,PartialProductKey,LicenseStatus,ProductKeyChannel FROM SoftwareLicensingProduct WHERE PartialProductKey IS NOT NULL\" -EA SilentlyContinue",
+            " | Where-Object { $_.Name -like '*Office*' -or $_.Name -like '*Microsoft 365*' }",
+            " | ForEach-Object {",
+            "   \"Produit  : \" + $_.Name;",
+            "   \"Cle (fin): XXXXX-XXXXX-XXXXX-XXXXX-\" + $_.PartialProductKey;",
+            "   \"Canal    : \" + $_.ProductKeyChannel;",
+            "   \"Statut   : \" + $(switch($_.LicenseStatus){0{'Non licence'} 1{'ACTIVE'} 2{'Periode de grace'} 3{'Periode de grace (materiel modifie)'} 4{'Notification'} 5{'Periode de grace etendue'} default{\"code $($_.LicenseStatus)\"}});",
+            "   ''",
+            " }"
+        )])
+        .creation_flags(0x08000000).output_timeout()?;
+    let partial = crate::maintenance::commands::decode_output(&partial_out.stdout).trim().to_string();
+
+    // Méthode 3 : Click-to-Run / Microsoft 365
     let c2r_out = Command::new("powershell")
         .args(["-NoProfile", "-Command", concat!(
             "$c2r=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Office\\ClickToRun\\Configuration' -EA SilentlyContinue;",
@@ -236,29 +236,28 @@ pub fn collect_office_license() -> Result<String, NiTriTeError> {
               "\"Produit C2R    : \" + $c2r.ProductReleaseIds;",
               "\"Canal          : \" + $c2r.CDNBaseUrl;",
               "\"Version        : \" + $c2r.VersionToReport;",
-              "$lic=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Office\\ClickToRun\\REGISTRY\\MACHINE\\SOFTWARE\\Microsoft\\Office\\16.0\\Common\\Licensing' -EA SilentlyContinue;",
-              "if($lic.LastAcknowledgedLicenseToken){'Licence token  : presente (abonnement/KMS actif)'}",
+              "\"Plateforme     : \" + $c2r.Platform;",
+              "\"Langue         : \" + $c2r.ClientCulture",
             "}else{'(Office Click-to-Run non detecte)'}"
         )])
         .creation_flags(0x08000000).output_timeout()?;
     let c2r = crate::maintenance::commands::decode_output(&c2r_out.stdout).trim().to_string();
 
-    // Méthode 3 : OSPP.VBS statut d'activation
-    let ospp_dirs = [
-        r"C:\Program Files\Microsoft Office\Office16",
-        r"C:\Program Files (x86)\Microsoft Office\Office16",
-        r"C:\Program Files\Microsoft Office\Office15",
-    ];
+    // Méthode 4 : OSPP.VBS statut d'activation
+    let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
+    let pf86 = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
     let mut ospp_status = String::new();
-    for dir in &ospp_dirs {
-        let vbs = format!("{}\\OSPP.VBS", dir);
-        if std::path::Path::new(&vbs).exists() {
-            if let Ok(o) = Command::new("cscript")
-                .args(["//nologo", &vbs, "/dstatus"])
-                .creation_flags(0x08000000).output_timeout()
-            {
-                let s = crate::maintenance::commands::decode_output(&o.stdout).trim().to_string();
-                if !s.is_empty() { ospp_status = s; break; }
+    'outer: for base in [&pf, &pf86] {
+        for ver in ["Office16", "Office15", "Office14"] {
+            let vbs = format!("{base}\\Microsoft Office\\{ver}\\OSPP.VBS");
+            if std::path::Path::new(&vbs).exists() {
+                if let Ok(o) = Command::new("cscript")
+                    .args(["//nologo", &vbs, "/dstatus"])
+                    .creation_flags(0x08000000).output_timeout()
+                {
+                    let s = crate::maintenance::commands::decode_output(&o.stdout).trim().to_string();
+                    if !s.is_empty() { ospp_status = s; break 'outer; }
+                }
             }
         }
     }
@@ -267,9 +266,19 @@ pub fn collect_office_license() -> Result<String, NiTriTeError> {
     r.push_str("╔══════════════════════════════════════╗\n");
     r.push_str("║     LICENCE OFFICE — INFORMATIONS    ║\n");
     r.push_str("╚══════════════════════════════════════╝\n\n");
-    r.push_str("─── Clé produit (registre MSI) ───\n");
-    r.push_str(&reg_keys);
-    r.push_str("\n\n─── Office Click-to-Run / Office 365 ───\n");
+    r.push_str("─── Clé produit complète (Office 2010 et antérieurs) ───\n");
+    if full_keys.is_empty() {
+        r.push_str("Aucune clé complète dans le registre.\n");
+        r.push_str("Office 2013, 2016, 2019, 2021 et Microsoft 365 ne conservent que les 5 derniers caractères :\n");
+        r.push_str("la clé complète se retrouve sur la carte d'achat ou dans le compte Microsoft (account.microsoft.com/services).\n");
+    } else {
+        for k in &full_keys {
+            r.push_str(&format!("Produit  : {} (version {})\nCle      : {}\n\n", k.product, k.version, k.key));
+        }
+    }
+    r.push_str("\n─── Licences Office installées ───\n");
+    r.push_str(if partial.is_empty() { "(Aucune licence Office enregistrée dans Windows)" } else { &partial });
+    r.push_str("\n\n─── Office Click-to-Run / Microsoft 365 ───\n");
     r.push_str(&c2r);
     if !ospp_status.is_empty() {
         r.push_str("\n\n─── Statut d'activation (OSPP) ───\n");
@@ -316,7 +325,7 @@ foreach ($t in $tasks) {
     # Déclencheur simplifié
     $trig = $t.Triggers | Select-Object -First 1
     if ($trig) {
-        $type = $trig.CimClass.CimClassName -replace 'MSFT_Task','` -replace 'Trigger',''
+        $type = $trig.CimClass.CimClassName -replace 'MSFT_Task','' -replace 'Trigger',''
         Write-Output "  Declencheur : $type"
     }
     Write-Output ""
@@ -516,45 +525,112 @@ if ($bios) {
     run_ps_temp(script)
 }
 
+/// Profils Wi-Fi enregistrés, avec leur mot de passe.
+///
+/// Passe par `netsh wlan export profile key=clear`, qui écrit un fichier XML
+/// par profil : nom du réseau, sécurité et mot de passe y sont des champs
+/// fixes, identiques dans toutes les langues de Windows. L'ancienne méthode
+/// lisait le texte traduit de `netsh wlan show profile` (« Contenu de la
+/// clé »…) et manquait des mots de passe selon la langue ou l'encodage.
+/// Les fichiers XML, qui contiennent les mots de passe en clair, sont écrits
+/// dans un dossier temporaire privé puis supprimés.
 pub fn collect_wifi_passwords() -> Result<String, NiTriTeError> {
-    let script = r#"
-$raw = netsh wlan show profiles 2>$null
-if (-not $raw) {
-    Write-Output "Wi-Fi desactive ou aucun profil sauvegarde."
-    return
-}
-$profiles = @()
-foreach ($line in $raw) {
-    # Compatible Windows EN + FR (locale-agnostic)
-    if ($line -match '(?:All User Profile|Profil Tous les utilisateurs|User Profile|Profil utilisateur)\s*:\s*(.+)') {
-        $profiles += $Matches[1].Trim()
+    let dir = std::env::temp_dir().join(format!("nitrite_wifi_{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| NiTriTeError::System(format!("Dossier temporaire Wi-Fi : {e}")))?;
+    let dir_str = dir.to_string_lossy().to_string();
+
+    let export = Command::new("netsh")
+        .args(["wlan", "export", "profile", "key=clear", &format!("folder={dir_str}")])
+        .creation_flags(0x08000000)
+        .output_timeout();
+
+    let mut profiles: Vec<WifiProfile> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("xml")).unwrap_or(false) {
+                if let Ok(bytes) = std::fs::read(&path) {
+                    if let Some(p) = parse_wifi_profile_xml(&String::from_utf8_lossy(&bytes)) {
+                        profiles.push(p);
+                    }
+                }
+            }
+        }
     }
-}
-if ($profiles.Count -eq 0) {
-    Write-Output "Aucun profil WiFi sauvegarde."
-    return
-}
-foreach ($name in $profiles) {
-    $detail = netsh wlan show profile name="$name" key=clear 2>$null
-    # Compatible EN "Key Content" + FR "Contenu de la cle/clé"
-    $passLine = $detail | Where-Object { $_ -match '(?:Key Content|Contenu de la cl[eé])\s*:\s*(.+)' }
-    Write-Output "Reseau       : $name"
-    if ($passLine) {
-        $pw = ($passLine[0] -replace '.*:\s*', '').Trim()
-        Write-Output "Mot de passe : $pw"
-    } else {
-        Write-Output "Mot de passe : (aucun / reseau ouvert ou securise autrement)"
+    // Les mots de passe en clair ne restent jamais sur le disque.
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let export = export.map_err(|e| NiTriTeError::System(format!("netsh wlan : {e}")))?;
+    if profiles.is_empty() {
+        let msg = crate::maintenance::commands::decode_output(&export.stdout).trim().to_string();
+        if export.status.success() || msg.is_empty() {
+            return Ok("Aucun profil Wi-Fi enregistré sur cette machine.".into());
+        }
+        // Service WLAN arrêté, pas de carte Wi-Fi : on rapporte le message de Windows.
+        return Ok(format!("Aucun profil Wi-Fi exporté. Réponse de Windows : {msg}"));
     }
-    # Authentification — compatible EN + FR
-    $auth = $detail | Where-Object { $_ -match '(?:Authentication|Authentification)\s*:\s*(.+)' }
-    if ($auth) {
-        $a = ($auth[0] -replace '.*:\s*', '').Trim()
-        Write-Output "Securite     : $a"
+
+    profiles.sort_by_key(|p| p.name.to_lowercase());
+    // Un même réseau est exporté une fois par carte Wi-Fi.
+    profiles.dedup();
+    let mut out = String::new();
+    for p in &profiles {
+        out.push_str(&format!("Reseau       : {}\n", p.name));
+        out.push_str(&format!("Securite     : {}\n", if p.authentication.is_empty() { "inconnue" } else { &p.authentication }));
+        match (&p.key, p.key_protected) {
+            (Some(k), false) => out.push_str(&format!("Mot de passe : {}\n", k)),
+            (Some(_), true) => out.push_str("Mot de passe : présent mais chiffré par Windows (relancer NiTriTe en administrateur)\n"),
+            (None, _) => out.push_str(if p.authentication.eq_ignore_ascii_case("open") {
+                "Mot de passe : aucun (réseau ouvert)\n"
+            } else {
+                "Mot de passe : non stocké dans le profil (réseau d'entreprise 802.1X ou portail)\n"
+            }),
+        }
+        out.push('\n');
     }
-    Write-Output ""
+    out.push_str(&format!("{} profil(s) Wi-Fi exporté(s).\n", profiles.len()));
+    Ok(out)
 }
-"#;
-    run_ps_temp(script)
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WifiProfile {
+    pub name: String,
+    pub authentication: String,
+    /// Mot de passe tel que stocké. `None` si le profil n'en contient pas.
+    pub key: Option<String>,
+    /// Le mot de passe est resté chiffré (export sans droits suffisants).
+    pub key_protected: bool,
+}
+
+/// Contenu de la première balise `<tag>…</tag>`, entités XML décodées.
+fn xml_tag(xml: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let a = xml.find(&open)? + open.len();
+    let b = xml[a..].find(&close)? + a;
+    Some(
+        xml[a..b]
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&"),
+    )
+}
+
+/// Lit un profil exporté par `netsh wlan export profile`.
+pub(crate) fn parse_wifi_profile_xml(xml: &str) -> Option<WifiProfile> {
+    let name = xml_tag(xml, "name")?;
+    if name.is_empty() {
+        return None;
+    }
+    Some(WifiProfile {
+        name,
+        authentication: xml_tag(xml, "authentication").unwrap_or_default(),
+        key: xml_tag(xml, "keyMaterial"),
+        key_protected: xml_tag(xml, "protected").map(|p| p.trim().eq_ignore_ascii_case("true")).unwrap_or(false),
+    })
 }
 
 pub fn collect_registry_export() -> Result<String, NiTriTeError> {
@@ -614,7 +690,8 @@ pub fn collect_network_shares() -> Result<String, NiTriTeError> {
 }
 
 pub fn collect_hosts_file() -> Result<String, NiTriTeError> {
-    let hosts = std::path::Path::new(r"C:\Windows\System32\drivers\etc\hosts");
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let hosts = std::path::PathBuf::from(root).join(r"System32\drivers\etc\hosts");
     if hosts.exists() {
         Ok(std::fs::read_to_string(hosts)?)
     } else {
@@ -709,42 +786,70 @@ pub fn collect_printer_config() -> Result<String, NiTriTeError> {
 }
 
 pub fn collect_battery() -> Result<String, NiTriTeError> {
-    let script = r#"
-$b = Get-WmiObject Win32_Battery -ErrorAction SilentlyContinue
-if (-not $b) { "Aucune batterie détectée sur ce système." ; exit }
-$statMap = @{ 1='Autre'; 2='Inconnu'; 3='Chargement complet'; 4='Faible'; 5='Critique';
-              6='En charge'; 7='En charge + haute'; 8='En charge + faible'; 9='En charge + critique';
-              10='Non défini'; 11='Partiellement chargée' }
-foreach ($bat in $b) {
-    $charge  = $bat.EstimatedChargeRemaining
-    $design  = $bat.DesignCapacity
-    $full    = $bat.FullChargeCapacity
-    $runtime = $bat.EstimatedRunTime
-    $status  = if ($bat.BatteryStatus -and $statMap[$bat.BatteryStatus]) { $statMap[$bat.BatteryStatus] } else { 'Inconnu' }
-    $health  = if ($design -and $full -and $design -gt 0) { [math]::Round(($full / $design) * 100, 1) } else { 'N/A' }
-    $rt      = if ($runtime -and $runtime -lt 71582) { "$runtime min" } else { 'Non disponible' }
-    "Nom             : $($bat.Name)"
-    "Statut          : $status"
-    "Charge actuelle : $charge %"
-    "Capacité design : $design mWh"
-    "Capacité max    : $full mWh"
-    "Santé batterie  : $health %"
-    "Autonomie est.  : $rt"
-    ""
+    let batteries = crate::system::battery::collect().map_err(NiTriTeError::System)?;
+    if batteries.is_empty() {
+        return Ok("Aucune batterie détectée sur ce système.".into());
+    }
+    let na = || "non communiqué".to_string();
+    let mut out = String::new();
+    for (i, b) in batteries.iter().enumerate() {
+        out.push_str(&format!("=== Batterie {} : {} ===\n", i + 1, b.name));
+        out.push_str(&format!("Diagnostic            : {}\n", b.verdict));
+        out.push_str(&format!("Conseil               : {}\n", b.advice));
+        out.push_str(&format!("Statut                : {}\n", b.status));
+        out.push_str(&format!("Charge actuelle       : {} %\n", b.estimated_charge_remaining));
+        out.push_str(&format!("Autonomie             : {}\n", b.estimated_run_time));
+        out.push_str(&format!("Santé                 : {}\n", b.battery_health_percent.map(|h| format!("{h:.1} %")).unwrap_or_else(na)));
+        out.push_str(&format!("Usure                 : {}\n", match (b.wear_percent, b.wear_mwh) {
+            (Some(p), Some(m)) => format!("{p:.1} % ({m} mWh perdus)"),
+            _ => na(),
+        }));
+        out.push_str(&format!("Capacité de conception: {}\n", if b.design_capacity > 0 { format!("{} mWh", b.design_capacity) } else { na() }));
+        out.push_str(&format!("Capacité pleine charge: {}\n", if b.full_charge_capacity > 0 { format!("{} mWh", b.full_charge_capacity) } else { na() }));
+        out.push_str(&format!("Capacité restante     : {}\n", b.remaining_capacity_mwh.map(|v| format!("{v} mWh")).unwrap_or_else(na)));
+        out.push_str(&format!("Cycles de charge      : {}\n", b.cycle_count.map(|c| c.to_string()).unwrap_or_else(na)));
+        out.push_str(&format!("Tension               : {}\n", b.voltage_mv.map(|v| format!("{:.2} V", v as f64 / 1000.0)).unwrap_or_else(na)));
+        if let Some(r) = b.charge_rate_mw { out.push_str(&format!("Puissance de charge   : {:.1} W\n", r as f64 / 1000.0)); }
+        if let Some(r) = b.discharge_rate_mw { out.push_str(&format!("Puissance consommée   : {:.1} W\n", r as f64 / 1000.0)); }
+        out.push_str(&format!("Chimie                : {}\n", b.chemistry));
+        out.push_str(&format!("Fabricant             : {}\n", if b.manufacturer.is_empty() { na() } else { b.manufacturer.clone() }));
+        out.push_str(&format!("Numéro de série       : {}\n", if b.serial_number.is_empty() { na() } else { b.serial_number.clone() }));
+        out.push_str(&format!("Date de fabrication   : {}\n", if b.manufacture_date.is_empty() { na() } else { b.manufacture_date.clone() }));
+        out.push_str(&format!("Source des capacités  : {}\n\n", b.capacity_source));
+    }
+    Ok(out)
 }
-# Infos supplémentaires via powercfg
-$cfg = powercfg /batteryreport /xml /output "$env:TEMP\batt_report.xml" 2>$null
-$xml = [xml](Get-Content "$env:TEMP\batt_report.xml" -ErrorAction SilentlyContinue)
-if ($xml) {
-    $design2 = $xml.BatteryReport.Batteries.Battery.DesignCapacity
-    $full2   = $xml.BatteryReport.Batteries.Battery.FullChargeCapacity
-    $cycleCount = $xml.BatteryReport.Batteries.Battery.CycleCount
-    if ($design2) { "--- Données powercfg ---" }
-    if ($design2) { "Capacité design (powercfg) : $design2 mWh" }
-    if ($full2)   { "Capacité max (powercfg)   : $full2 mWh" }
-    if ($cycleCount) { "Cycles de charge          : $cycleCount" }
-    Remove-Item "$env:TEMP\batt_report.xml" -Force -ErrorAction SilentlyContinue
-}
-"#;
-    run_ps_temp(script)
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PROFILE: &str = r#"<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+	<name>Livebox-A1B2 &amp; Invités</name>
+	<SSIDConfig><SSID><hex>4C697665</hex><name>Livebox-A1B2 &amp; Invités</name></SSID></SSIDConfig>
+	<MSM><security>
+		<authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>
+		<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>m0t&lt;de&gt;p@sse &quot;été&quot;</keyMaterial></sharedKey>
+	</security></MSM>
+</WLANProfile>"#;
+
+    #[test]
+    fn wifi_profile_gives_exact_name_and_password() {
+        let p = parse_wifi_profile_xml(PROFILE).unwrap();
+        assert_eq!(p.name, "Livebox-A1B2 & Invités");
+        assert_eq!(p.authentication, "WPA2PSK");
+        assert_eq!(p.key.as_deref(), Some("m0t<de>p@sse \"été\""), "caractères spéciaux restitués tels quels");
+        assert!(!p.key_protected);
+    }
+
+    #[test]
+    fn wifi_open_and_protected_profiles() {
+        let open = "<WLANProfile><name>Gare</name><authentication>open</authentication></WLANProfile>";
+        let p = parse_wifi_profile_xml(open).unwrap();
+        assert_eq!(p.key, None, "pas de mot de passe inventé pour un réseau ouvert");
+        let prot = PROFILE.replace("<protected>false</protected>", "<protected>true</protected>");
+        assert!(parse_wifi_profile_xml(&prot).unwrap().key_protected);
+        assert!(parse_wifi_profile_xml("<x/>").is_none());
+    }
 }

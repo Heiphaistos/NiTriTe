@@ -640,12 +640,22 @@ $items.PSObject.Properties | Where-Object {$_.Value -eq ''} | ForEach-Object {
 if ($key) { Write-Host "Cle OA3 (BIOS): $key" }
 else {
   $map = 'BCDFGHJKMPQRTVWXY2346789'
-  $raw = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').DigitalProductId
-  $i = 52; $result = ''; 1..25 | ForEach-Object {
-    $r = 0; 14..0 | ForEach-Object { $r = $r * 256 -bxor $raw[$_ + $i]; $raw[$_ + $i] = [math]::Floor($r / 24); $r %= 24 }
-    $result = $map[$r] + $result; if ((25 - ($_ - 1)) % 5 -eq 0 -and ($_ -ne 25)) { $result = '-' + $result }
+  $raw = [byte[]](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').DigitalProductId
+  if (-not $raw -or $raw.Length -lt 67) { Write-Host 'Aucune cle dans le registre.'; return }
+  $k = [byte[]]$raw[52..66]
+  # Windows 8 et suivants : la cle contient un N dont la position est codee a part.
+  $hasN = ($k[14] -band 8) -ne 0
+  $k[14] = $k[14] -band 0xF7
+  $chars = ''; $last = 0
+  for ($i = 0; $i -lt 25; $i++) {
+    $r = 0
+    for ($j = 14; $j -ge 0; $j--) { $r = $r * 256 + $k[$j]; $k[$j] = [byte][math]::Floor($r / 24); $r = $r % 24 }
+    $chars = $map[$r] + $chars; $last = $r
   }
-  Write-Host "Cle produit: $result"
+  if ($hasN) { $chars = $chars.Substring(1).Insert($last, 'N') }
+  $result = ($chars -replace '(.{5})(?!$)', '$1-')
+  Write-Host "Cle produit (registre): $result"
+  Write-Host 'Si cette cle est generique (ex. VK7JG-... ou YTMG3-...), la licence est numerique : rien a ressaisir.'
 }"#, false),
         script("Afficher produit ID et edition", "Affiche l'edition et l'ID produit Windows", "Registre", "powershell",
             r#"$wnt = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'

@@ -63,6 +63,10 @@ pub struct SamUser {
     pub is_admin: bool,
     pub password_blank: bool,
     pub is_builtin: bool,
+    /// Compte lié à un compte Microsoft : blanchir le mot de passe local ne
+    /// suffit pas, la connexion passe par le mot de passe en ligne ou le PIN.
+    #[serde(default)]
+    pub is_microsoft_account: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -119,6 +123,51 @@ fn blank_password(v: &mut [u8]) -> bool {
 }
 
 fn nt_len(v: &[u8]) -> u32 { u32_le(v, V_NTPW_LEN).unwrap_or(0) }
+
+/// Le compte a-t-il un mot de passe ? Un hash NT présent fait 0x14 octets
+/// (ancien format : en-tête 4 + hash 16) ou 0x38 (format AES de Windows 10
+/// 1607+ : en-tête 0x18 + 0x20). Un compte sans mot de passe garde l'en-tête
+/// seul (4 ou 0x18 octets) : tester « longueur = 0 » le déclarait à tort
+/// protégé par mot de passe.
+fn has_nt_hash(v: &[u8]) -> bool {
+    let len = nt_len(v);
+    len >= 0x14 && len != 0x18
+}
+
+/// Garde-fou « dernier administrateur » : refuse l'action si elle laisse
+/// l'installation sans aucun compte administrateur activé (plus personne ne
+/// pourrait administrer le PC). `after` décrit le compte visé après l'action ;
+/// `None` = compte supprimé.
+fn garde_dernier_admin(users: &[SamUser], rid: u32, after: Option<(bool, bool)>) -> Result<(), String> {
+    let Some(cible) = users.iter().find(|u| u.rid == rid) else { return Ok(()) };
+    let usable = |enabled: bool, admin: bool| enabled && admin;
+    if !usable(cible.enabled, cible.is_admin) {
+        return Ok(()); // le compte ne comptait déjà pas
+    }
+    let reste_cible = after.map(|(enabled, admin)| usable(enabled, admin)).unwrap_or(false);
+    let autres = users.iter().filter(|u| u.rid != rid && usable(u.enabled, u.is_admin)).count();
+    if !reste_cible && autres == 0 {
+        return Err(format!(
+            "Refusé : « {} » est le dernier compte administrateur activé de cette installation.              Activez ou promouvez d'abord un autre compte.",
+            cible.username
+        ));
+    }
+    Ok(())
+}
+
+/// Dossier des sauvegardes de la SAM, sur le volume de l'installation visée.
+fn dossier_sauvegardes(windows_dir: &str) -> String {
+    format!("{}\\System32\\config\\NiTriTe-sauvegardes", windows_dir.trim_end_matches('\\'))
+}
+
+/// Une sauvegarde à restaurer doit être un fichier `SAM_<horodatage>` situé
+/// directement dans le dossier des sauvegardes de CETTE installation.
+fn sauvegarde_valide(windows_dir: &str, backup_path: &str) -> bool {
+    let dir = dossier_sauvegardes(windows_dir).to_lowercase();
+    let p = backup_path.replace('/', "\\").to_lowercase();
+    let Some(rest) = p.strip_prefix(&format!("{dir}\\")) else { return false };
+    rest.strip_prefix("sam_").map(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).unwrap_or(false)
+}
 
 fn extract_username(v: &[u8]) -> String {
     let ofs = u32_le(v, V_USERNAME_OFS).unwrap_or(0) as usize;
@@ -300,18 +349,30 @@ fn sam_path(windows_dir: &str) -> String {
 }
 
 /// Sauvegarde horodatée de la ruche SAM AVANT toute écriture. Échec = écriture refusée.
+///
+/// Elle est écrite sur le volume de l'installation visée, à côté de la SAM :
+/// avant, elle partait dans le dossier temporaire, qui en WinPE est le disque
+/// virtuel X: — la sauvegarde disparaissait au redémarrage, donc au moment
+/// précis où l'on découvre qu'on en a besoin.
 #[cfg(target_os = "windows")]
-fn sauvegarder_sam(sam: &str) -> Result<String, NiTriTeError> {
-    let dir = std::env::temp_dir().join("nitrite_sam_backup");
+fn sauvegarder_sam(windows_dir: &str, sam: &str) -> Result<String, NiTriTeError> {
+    let dir = std::path::PathBuf::from(dossier_sauvegardes(windows_dir));
     std::fs::create_dir_all(&dir)
-        .map_err(|e| NiTriTeError::System(format!("Dossier de sauvegarde impossible : {e}")))?;
+        .map_err(|e| NiTriTeError::System(format!("Dossier de sauvegarde impossible (écriture refusée) : {e}")))?;
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let dst = dir.join(format!("SAM_{ts}"));
-    std::fs::copy(sam, &dst)
+    let copied = std::fs::copy(sam, &dst)
         .map_err(|e| NiTriTeError::System(format!("Sauvegarde de la SAM échouée (écriture refusée) : {e}")))?;
+    let original = std::fs::metadata(sam).map(|m| m.len()).unwrap_or(0);
+    if copied == 0 || copied != original {
+        let _ = std::fs::remove_file(&dst);
+        return Err(NiTriTeError::System(format!(
+            "Sauvegarde de la SAM incomplète ({copied} octets sur {original}) : écriture refusée."
+        )));
+    }
     Ok(dst.to_string_lossy().into_owned())
 }
 
@@ -323,7 +384,7 @@ fn monter_ruche(windows_dir: &str) -> Result<(RegHiveGuard, String), NiTriTeErro
     if !std::path::Path::new(&sam).exists() {
         return Err(NiTriTeError::System(format!("SAM introuvable : {sam}")));
     }
-    let backup = sauvegarder_sam(&sam)?;
+    let backup = sauvegarder_sam(windows_dir, &sam)?;
     let r = execute_system_command("reg", &["load", MOUNT, &sam], 30)?;
     if !r.success {
         return Err(NiTriTeError::System(format!(
@@ -347,6 +408,41 @@ fn machine_sid_monte() -> Option<Vec<u8>> {
     extract_machine_sid(&v)
 }
 
+/// Comptes de la ruche actuellement montée, avec leur statut réel.
+#[cfg(target_os = "windows")]
+fn lister_comptes_montes() -> Vec<SamUser> {
+    let machine = machine_sid_monte();
+    let admins_c = reg_read_binary(&admins_c_key(), "C");
+    let mut users = Vec::new();
+    for leaf in reg_subkeys(&users_key()) {
+        if leaf.eq_ignore_ascii_case("Names") { continue; }
+        if leaf.len() != 8 || !leaf.chars().all(|c| c.is_ascii_hexdigit()) { continue; }
+        let Ok(rid) = u32::from_str_radix(&leaf, 16) else { continue };
+        let key = user_key(rid);
+        let f = reg_read_binary(&key, "F");
+        let v = reg_read_binary(&key, "V");
+        let acb = f.as_deref().and_then(read_acb).unwrap_or(0);
+        let username = v.as_deref().map(extract_username).unwrap_or_default();
+        let username = if username.is_empty() { format!("RID {rid}") } else { username };
+        let is_admin = match (&machine, &admins_c) {
+            (Some(m), Some(c)) => build_user_sid(m, rid).map(|s| group_contains_sid(c, &s)).unwrap_or(false),
+            _ => false,
+        };
+        users.push(SamUser {
+            username,
+            rid,
+            enabled: acb & ACB_DISABLED == 0,
+            locked: acb & ACB_AUTOLOCK != 0,
+            is_admin,
+            password_blank: v.as_deref().map(|b| !has_nt_hash(b)).unwrap_or(false),
+            is_builtin: is_builtin_rid(rid),
+            is_microsoft_account: reg_read_binary(&key, "InternetUserName").is_some(),
+        });
+    }
+    users.sort_by_key(|u| u.rid);
+    users
+}
+
 /// RID de compte intégré (non supprimable) : Administrateur 500, Invité 501, DefaultAccount 503, WDAGUtility 504.
 fn is_builtin_rid(rid: u32) -> bool { matches!(rid, 500 | 501 | 503 | 504) }
 
@@ -359,49 +455,7 @@ pub async fn sam_list_users(windows_dir: String) -> Result<Vec<SamUser>, NiTriTe
     tokio::task::spawn_blocking(move || {
         #[cfg(target_os = "windows")]
         {
-            // Lecture seule : garde fail-closed quand même (pas de sauvegarde ni d'écriture).
-            garde_sam_ecriture(&windows_dir)?;
-            let sam = sam_path(&windows_dir);
-            if !std::path::Path::new(&sam).exists() {
-                return Err(NiTriTeError::System(format!("SAM introuvable : {sam}")));
-            }
-            let r = execute_system_command("reg", &["load", MOUNT, &sam], 30)?;
-            if !r.success {
-                return Err(NiTriTeError::System(format!(
-                    "Chargement de la ruche impossible (Windows en cours ou droits admin manquants) : {}",
-                    r.stderr.trim()
-                )));
-            }
-            let _guard = RegHiveGuard { hive_key: MOUNT.to_string() };
-
-            let machine = machine_sid_monte();
-            let mut users = Vec::new();
-            for leaf in reg_subkeys(&users_key()) {
-                if leaf.eq_ignore_ascii_case("Names") { continue; }
-                if leaf.len() != 8 || !leaf.chars().all(|c| c.is_ascii_hexdigit()) { continue; }
-                let Ok(rid) = u32::from_str_radix(&leaf, 16) else { continue };
-                let key = user_key(rid);
-                let f = reg_read_binary(&key, "F");
-                let v = reg_read_binary(&key, "V");
-                let acb = f.as_deref().and_then(read_acb).unwrap_or(0);
-                let username = v.as_deref().map(extract_username).unwrap_or_default();
-                let username = if username.is_empty() { format!("RID {rid}") } else { username };
-                let is_admin = match (&machine, reg_read_binary(&admins_c_key(), "C")) {
-                    (Some(m), Some(c)) => build_user_sid(m, rid).map(|s| group_contains_sid(&c, &s)).unwrap_or(false),
-                    _ => false,
-                };
-                users.push(SamUser {
-                    username,
-                    rid,
-                    enabled: acb & ACB_DISABLED == 0,
-                    locked: acb & ACB_AUTOLOCK != 0,
-                    is_admin,
-                    password_blank: v.as_deref().map(|b| nt_len(b) == 0).unwrap_or(false),
-                    is_builtin: is_builtin_rid(rid),
-                });
-            }
-            users.sort_by_key(|u| u.rid);
-            Ok(users)
+            comptes_hors_ligne(&windows_dir)
         }
         #[cfg(not(target_os = "windows"))]
         { let _ = windows_dir; Ok(Vec::new()) }
@@ -410,10 +464,74 @@ pub async fn sam_list_users(windows_dir: String) -> Result<Vec<SamUser>, NiTriTe
     .map_err(|e| NiTriTeError::System(e.to_string()))?
 }
 
+/// Comptes d'une installation hors ligne (montage en lecture, aucune écriture).
+#[cfg(target_os = "windows")]
+pub(crate) fn comptes_hors_ligne(windows_dir: &str) -> Result<Vec<SamUser>, NiTriTeError> {
+    // Lecture seule : garde fail-closed quand même (pas de sauvegarde ni d'écriture).
+    garde_sam_ecriture(windows_dir)?;
+    let sam = sam_path(windows_dir);
+    if !std::path::Path::new(&sam).exists() {
+        return Err(NiTriTeError::System(format!("SAM introuvable : {sam}")));
+    }
+    let r = execute_system_command("reg", &["load", MOUNT, &sam], 30)?;
+    if !r.success {
+        return Err(NiTriTeError::System(format!(
+            "Chargement de la ruche impossible (Windows en cours ou droits admin manquants) : {}",
+            r.stderr.trim()
+        )));
+    }
+    let _guard = RegHiveGuard { hive_key: MOUNT.to_string() };
+    Ok(lister_comptes_montes())
+}
+
+/// RID d'un compte d'après son nom (insensible à la casse, comme Windows).
+#[cfg(target_os = "windows")]
+pub(crate) fn rid_du_compte(windows_dir: &str, username: &str) -> Result<u32, NiTriTeError> {
+    let wanted = username.trim().to_lowercase();
+    comptes_hors_ligne(windows_dir)?
+        .into_iter()
+        .find(|u| u.username.to_lowercase() == wanted)
+        .map(|u| u.rid)
+        .ok_or_else(|| NiTriTeError::System(format!("Compte « {username} » introuvable dans la SAM de {windows_dir}.")))
+}
+
+/// Blanchit le mot de passe d'un compte : sauvegarde, écriture, relecture.
+#[cfg(target_os = "windows")]
+pub(crate) fn blanchir_mot_de_passe(windows_dir: &str, rid: u32) -> Result<SamActionResult, NiTriTeError> {
+    let (guard, backup) = monter_ruche(windows_dir)?;
+    let key = user_key(rid);
+    let mut v = reg_read_binary(&key, "V")
+        .ok_or_else(|| NiTriTeError::System(format!("Valeur V introuvable pour le RID {rid}.")))?;
+    if !blank_password(&mut v) {
+        return Err(NiTriTeError::System("Valeur V trop courte (structure SAM inattendue).".into()));
+    }
+    reg_write_binary(&key, "V", &v)?;
+    let relu = reg_read_binary(&key, "V");
+    drop(guard);
+    let ok = relu.as_deref().map(|b| !has_nt_hash(b) && u32_le(b, V_LMPW_LEN) == Some(0)).unwrap_or(false);
+    Ok(SamActionResult {
+        success: ok,
+        message: if ok { "Mot de passe blanchi : le compte se connecte désormais sans mot de passe.".into() }
+                 else { "Échec : la relecture ne confirme pas un hash NT/LM de longueur nulle.".into() },
+        backup_path: backup,
+    })
+}
+
+/// Active un compte (efface le bit « désactivé ») : sauvegarde, écriture, relecture.
+#[cfg(target_os = "windows")]
+pub(crate) fn activer_compte(windows_dir: &str, rid: u32) -> Result<SamActionResult, NiTriTeError> {
+    modifier_f(windows_dir, rid, AcbOp::Enable, "Activation du compte")
+}
+
 /// Applique une modification à la valeur F (ACB) d'un compte, avec sauvegarde + relecture.
 #[cfg(target_os = "windows")]
 fn modifier_f(windows_dir: &str, rid: u32, op: AcbOp, libelle: &str) -> Result<SamActionResult, NiTriTeError> {
     let (guard, backup) = monter_ruche(windows_dir)?;
+    if matches!(op, AcbOp::Disable) {
+        let users = lister_comptes_montes();
+        let admin = users.iter().find(|u| u.rid == rid).map(|u| u.is_admin).unwrap_or(false);
+        garde_dernier_admin(&users, rid, Some((false, admin))).map_err(NiTriTeError::CommandDenied)?;
+    }
     let key = user_key(rid);
     let mut f = reg_read_binary(&key, "F")
         .ok_or_else(|| NiTriTeError::System(format!("Valeur F introuvable pour le RID {rid}.")))?;
@@ -442,23 +560,7 @@ pub async fn sam_clear_password(windows_dir: String, rid: u32) -> Result<SamActi
     tokio::task::spawn_blocking(move || {
         #[cfg(target_os = "windows")]
         {
-            let (guard, backup) = monter_ruche(&windows_dir)?;
-            let key = user_key(rid);
-            let mut v = reg_read_binary(&key, "V")
-                .ok_or_else(|| NiTriTeError::System(format!("Valeur V introuvable pour le RID {rid}.")))?;
-            if !blank_password(&mut v) {
-                return Err(NiTriTeError::System("Valeur V trop courte (structure SAM inattendue).".into()));
-            }
-            reg_write_binary(&key, "V", &v)?;
-            let relu = reg_read_binary(&key, "V");
-            drop(guard);
-            let ok = relu.as_deref().map(|b| nt_len(b) == 0 && u32_le(b, V_LMPW_LEN) == Some(0)).unwrap_or(false);
-            Ok(SamActionResult {
-                success: ok,
-                message: if ok { "Mot de passe blanchi : le compte se connecte désormais sans mot de passe.".into() }
-                         else { "Échec : la relecture ne confirme pas un hash NT/LM de longueur nulle.".into() },
-                backup_path: backup,
-            })
+            blanchir_mot_de_passe(&windows_dir, rid)
         }
         #[cfg(not(target_os = "windows"))]
         { let _ = (windows_dir, rid); Err(NiTriTeError::System("Disponible sous Windows uniquement.".into())) }
@@ -504,6 +606,11 @@ pub async fn sam_set_admin(windows_dir: String, rid: u32, admin: bool) -> Result
         #[cfg(target_os = "windows")]
         {
             let (guard, backup) = monter_ruche(&windows_dir)?;
+            if !admin {
+                let users = lister_comptes_montes();
+                let enabled = users.iter().find(|u| u.rid == rid).map(|u| u.enabled).unwrap_or(false);
+                garde_dernier_admin(&users, rid, Some((enabled, false))).map_err(NiTriTeError::CommandDenied)?;
+            }
             let machine = machine_sid_monte()
                 .ok_or_else(|| NiTriTeError::System("SID machine illisible (valeur Account\\V).".into()))?;
             let sid = build_user_sid(&machine, rid)
@@ -549,6 +656,7 @@ pub async fn sam_delete_user(windows_dir: String, rid: u32) -> Result<SamActionR
                 )));
             }
             let (guard, backup) = monter_ruche(&windows_dir)?;
+            garde_dernier_admin(&lister_comptes_montes(), rid, None).map_err(NiTriTeError::CommandDenied)?;
             let key = user_key(rid);
             let v = reg_read_binary(&key, "V")
                 .ok_or_else(|| NiTriTeError::System(format!("Compte RID {rid} introuvable.")))?;
@@ -595,6 +703,87 @@ pub async fn sam_delete_user(windows_dir: String, rid: u32) -> Result<SamActionR
     .map_err(|e| NiTriTeError::System(e.to_string()))?
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SamBackup {
+    pub path: String,
+    /// Secondes depuis 1970 (UTC).
+    pub timestamp: u64,
+    pub size: u64,
+}
+
+/// Sauvegardes de la SAM disponibles pour cette installation, la plus récente d'abord.
+#[tauri::command]
+pub async fn sam_list_backups(windows_dir: String) -> Result<Vec<SamBackup>, NiTriTeError> {
+    tokio::task::spawn_blocking(move || {
+        let dir = dossier_sauvegardes(&windows_dir);
+        let mut out = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for e in entries.flatten() {
+                let path = e.path().to_string_lossy().into_owned();
+                if !sauvegarde_valide(&windows_dir, &path) { continue; }
+                let name = e.file_name().to_string_lossy().into_owned();
+                let timestamp = name[4..].parse().unwrap_or(0);
+                let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                if size > 0 { out.push(SamBackup { path, timestamp, size }); }
+            }
+        }
+        out.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        Ok(out)
+    })
+    .await
+    .map_err(|e| NiTriTeError::System(e.to_string()))?
+}
+
+/// Remet une sauvegarde de la SAM à la place de la ruche. La SAM actuelle est
+/// elle-même sauvegardée avant d'être remplacée : la restauration s'annule.
+#[tauri::command]
+pub async fn sam_restore_backup(windows_dir: String, backup_path: String) -> Result<SamActionResult, NiTriTeError> {
+    tokio::task::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        {
+            garde_sam_ecriture(&windows_dir)?;
+            if !sauvegarde_valide(&windows_dir, &backup_path) {
+                return Err(NiTriTeError::CommandDenied(
+                    "Restauration refusée : ce fichier n'est pas une sauvegarde SAM de cette installation.".into(),
+                ));
+            }
+            let size = std::fs::metadata(&backup_path)
+                .map_err(|e| NiTriTeError::System(format!("Sauvegarde illisible : {e}")))?
+                .len();
+            // Une ruche de registre commence par la signature « regf ».
+            let mut head = [0u8; 4];
+            {
+                use std::io::Read;
+                std::fs::File::open(&backup_path)
+                    .and_then(|mut f| f.read_exact(&mut head))
+                    .map_err(|e| NiTriTeError::System(format!("Sauvegarde illisible : {e}")))?;
+            }
+            if size < 4096 || &head != b"regf" {
+                return Err(NiTriTeError::CommandDenied(
+                    "Restauration refusée : le fichier n'est pas une ruche de registre valide.".into(),
+                ));
+            }
+            let sam = sam_path(&windows_dir);
+            let previous = sauvegarder_sam(&windows_dir, &sam)?;
+            std::fs::copy(&backup_path, &sam)
+                .map_err(|e| NiTriTeError::System(format!("Restauration échouée, SAM inchangée ou à restaurer depuis {previous} : {e}")))?;
+            // Les journaux de transaction de l'ancienne ruche ne doivent pas être rejoués sur la ruche restaurée.
+            for ext in ["LOG", "LOG1", "LOG2"] {
+                let _ = std::fs::remove_file(format!("{sam}.{ext}"));
+            }
+            Ok(SamActionResult {
+                success: true,
+                message: "SAM restaurée depuis la sauvegarde. L'état d'avant restauration a été sauvegardé à son tour.".into(),
+                backup_path: previous,
+            })
+        }
+        #[cfg(not(target_os = "windows"))]
+        { let _ = (windows_dir, backup_path); Err(NiTriTeError::System("Disponible sous Windows uniquement.".into())) }
+    })
+    .await
+    .map_err(|e| NiTriTeError::System(e.to_string()))?
+}
+
 /// Création de compte : NON DISPONIBLE par l'approche `reg`. Erreur explicite + raison.
 #[tauri::command]
 pub async fn sam_create_user(windows_dir: String, username: String) -> Result<SamActionResult, NiTriTeError> {
@@ -615,6 +804,47 @@ pub async fn sam_create_user(windows_dir: String, username: String) -> Result<Sa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn user(rid: u32, enabled: bool, admin: bool) -> SamUser {
+        SamUser { username: format!("u{rid}"), rid, enabled, locked: false, is_admin: admin,
+                  password_blank: false, is_builtin: false, is_microsoft_account: false }
+    }
+
+    #[test]
+    fn dernier_admin_active_est_protege() {
+        let seul = vec![user(1001, true, true), user(1002, true, false), user(500, false, true)];
+        assert!(garde_dernier_admin(&seul, 1001, None).is_err(), "suppression");
+        assert!(garde_dernier_admin(&seul, 1001, Some((false, true))).is_err(), "désactivation");
+        assert!(garde_dernier_admin(&seul, 1001, Some((true, false))).is_err(), "rétrogradation");
+        // Un compte qui n'est pas administrateur activé peut être modifié librement.
+        assert!(garde_dernier_admin(&seul, 1002, None).is_ok());
+        assert!(garde_dernier_admin(&seul, 500, None).is_ok());
+        // Avec un second administrateur activé, tout est permis.
+        let deux = vec![user(1001, true, true), user(1003, true, true)];
+        assert!(garde_dernier_admin(&deux, 1001, None).is_ok());
+        assert!(garde_dernier_admin(&deux, 1001, Some((false, true))).is_ok());
+    }
+
+    #[test]
+    fn mot_de_passe_vide_reconnu_dans_les_deux_formats() {
+        let avec = |len: u32| { let mut v = vec![0u8; V_DATA_BASE]; write_u32_le(&mut v, V_NTPW_LEN, len); v };
+        assert!(has_nt_hash(&avec(0x14)), "hash RC4");
+        assert!(has_nt_hash(&avec(0x38)), "hash AES");
+        assert!(!has_nt_hash(&avec(0)), "blanchi par NiTriTe");
+        assert!(!has_nt_hash(&avec(4)), "sans mot de passe, ancien format");
+        assert!(!has_nt_hash(&avec(0x18)), "sans mot de passe, format AES");
+    }
+
+    #[test]
+    fn seules_les_sauvegardes_de_cette_installation_sont_restaurables() {
+        let w = "D:\\Windows";
+        assert!(sauvegarde_valide(w, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_1767000000"));
+        assert!(sauvegarde_valide(w, "d:/windows/system32/config/nitrite-sauvegardes/SAM_1"));
+        assert!(!sauvegarde_valide(w, "E:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_1"));
+        assert!(!sauvegarde_valide(w, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\..\\SAM"));
+        assert!(!sauvegarde_valide(w, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_12\\x"));
+        assert!(!sauvegarde_valide(w, "D:\\Windows\\System32\\config\\SAM"));
+    }
 
     // Construit une valeur F minimale (0x50 o) avec un ACB donné.
     fn make_f(acb: u16) -> Vec<u8> {

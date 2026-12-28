@@ -120,22 +120,39 @@ function healthVariant(h: string) {
                     <div class="info-row" v-if="smart.start_stop_cycles > 0">
                       <span>Cycles allumage</span><span>{{ smart.start_stop_cycles.toLocaleString() }}</span>
                     </div>
+                    <!-- Un compteur que le disque ne fournit pas (-1) s'affiche
+                         « non fourni », jamais « Aucune ». -->
                     <div class="info-row">
-                      <span>Erreurs lecture</span>
-                      <NBadge :variant="smart.read_errors_uncorrected > 0 ? 'danger' : 'success'">
-                        {{ smart.read_errors_uncorrected > 0 ? smart.read_errors_uncorrected : 'Aucune' }}
+                      <span>Erreurs de lecture non corrigées</span>
+                      <NBadge v-if="smart.read_errors_uncorrected >= 0" :variant="smart.read_errors_uncorrected > 0 ? 'danger' : 'success'">
+                        {{ smart.read_errors_uncorrected > 0 ? smart.read_errors_uncorrected.toLocaleString("fr-FR") : 'Aucune' }}
                       </NBadge>
+                      <span v-else class="muted">non fourni par ce disque</span>
                     </div>
                     <div class="info-row">
-                      <span>Erreurs écriture</span>
-                      <NBadge :variant="smart.write_errors_uncorrected > 0 ? 'danger' : 'success'">
-                        {{ smart.write_errors_uncorrected > 0 ? smart.write_errors_uncorrected : 'Aucune' }}
+                      <span>Erreurs d'écriture non corrigées</span>
+                      <NBadge v-if="smart.write_errors_uncorrected >= 0" :variant="smart.write_errors_uncorrected > 0 ? 'danger' : 'success'">
+                        {{ smart.write_errors_uncorrected > 0 ? smart.write_errors_uncorrected.toLocaleString("fr-FR") : 'Aucune' }}
+                      </NBadge>
+                      <span v-else class="muted">non fourni par ce disque</span>
+                    </div>
+                    <div class="info-row">
+                      <span>Secteurs réalloués (SMART 5)</span>
+                      <NBadge v-if="smart.reallocated_sectors >= 0" :variant="smart.reallocated_sectors > 0 ? 'danger' : 'success'">
+                        {{ smart.reallocated_sectors > 0 ? smart.reallocated_sectors.toLocaleString("fr-FR") : 'Aucun' }}
+                      </NBadge>
+                      <span v-else class="muted">non exposé (NVMe ou boîtier USB)</span>
+                    </div>
+                    <div class="info-row" v-if="smart.pending_sectors >= 0">
+                      <span>Secteurs en attente (SMART 197)</span>
+                      <NBadge :variant="smart.pending_sectors > 0 ? 'danger' : 'success'">
+                        {{ smart.pending_sectors > 0 ? smart.pending_sectors.toLocaleString("fr-FR") : 'Aucun' }}
                       </NBadge>
                     </div>
-                    <div class="info-row" v-if="smart.reallocated_sectors >= 0">
-                      <span>Secteurs réaffectés</span>
-                      <NBadge :variant="smart.reallocated_sectors > 0 ? 'danger' : 'success'">
-                        {{ smart.reallocated_sectors > 0 ? smart.reallocated_sectors : 'Aucun' }}
+                    <div class="info-row" v-if="smart.offline_uncorrectable >= 0">
+                      <span>Secteurs irrécupérables (SMART 198)</span>
+                      <NBadge :variant="smart.offline_uncorrectable > 0 ? 'danger' : 'success'">
+                        {{ smart.offline_uncorrectable > 0 ? smart.offline_uncorrectable.toLocaleString("fr-FR") : 'Aucun' }}
                       </NBadge>
                     </div>
                   </div>

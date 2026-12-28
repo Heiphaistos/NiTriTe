@@ -508,7 +508,7 @@ try {{
     $req.Method = 'HEAD'; $req.Timeout = 8000; $req.AllowAutoRedirect = $true
     $resp = $req.GetResponse()
     $sw.Stop()
-    $headers = @($resp.Headers.AllKeys | ForEach-Object {{ "$_: $($resp.Headers[$_])" }})
+    $headers = @($resp.Headers.AllKeys | ForEach-Object {{ "$($_): $($resp.Headers[$_])" }})
     @{{ ok=$true; code=[int]$resp.StatusCode; text=[string]$resp.StatusDescription; ms=$sw.ElapsedMilliseconds; hdrs=$headers }} | ConvertTo-Json -Compress
     $resp.Close()
 }} catch [System.Net.WebException] {{

@@ -70,7 +70,10 @@ interface RecoveredFile {
   name: string; path: string; size_bytes: number; deleted_date: string; source: string; is_dir: boolean;
 }
 interface RestoreResult { success: boolean; message: string; restored_path: string; }
-interface BatchRestoreResult { success: boolean; restored_count: number; failed_count: number; message: string; }
+interface BatchRestoreResult {
+  success: boolean; restored_count: number; failed_count: number; message: string;
+  cancelled: boolean; bytes_copied: number; bytes_unreadable: number; details: string[];
+}
 
 type Tab = "shadow" | "recycle" | "mft" | "backup" | "disk" | "image" | "rapport";
 const activeTab = ref<Tab>("shadow");
@@ -94,7 +97,15 @@ async function makeReport() {
   if (deepFiles.value.length === 0) { notify.warning("Aucun fichier", "Lancez d'abord un scan."); return; }
   generatingReport.value = true;
   try {
-    const outPath = `C:\\NiTriTe\\rapport_recovery_${Date.now()}.html`;
+    // L'emplacement est choisi par l'utilisateur : plus de C:\\NiTriTe imposé
+    // (le disque C: peut être justement celui qu'on évite d'écrire).
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const outPath = await save({
+      title: "Enregistrer le rapport de récupération",
+      defaultPath: `rapport_recuperation_${new Date().toISOString().slice(0, 10)}.html`,
+      filters: [{ name: "HTML", extensions: ["html"] }],
+    });
+    if (!outPath) { generatingReport.value = false; return; }
     const path = await invoke<string>("generate_recovery_report_cmd", {
       title: "Rapport de Récupération Nitrite",
       filesJson: JSON.stringify(deepFiles.value),
@@ -285,9 +296,12 @@ async function batchRestore() {
       files: Array.from(selectedFiles.value),
       targetFolder: restoreTarget.value,
     });
-    if (result.success) notify.success(`${result.restored_count} fichier(s) restauré(s)`, result.message);
-    else notify.error(`Échec (${result.failed_count} erreur(s))`, result.message);
-    selectedFiles.value = new Set();
+    if (result.cancelled) notify.warning("Restauration arrêtée", result.message);
+    else if (result.success && result.failed_count === 0) notify.success(`${result.restored_count} fichier(s) restauré(s)`, result.message);
+    else if (result.success) notify.warning(`Restauration partielle (${result.failed_count} échec(s))`, [result.message, ...result.details.slice(0, 3)].join(" — "));
+    else notify.error("Restauration impossible", [result.message, ...result.details.slice(0, 3)].join(" — "));
+    // La sélection n'est vidée que si tout est restauré : sinon on peut relancer.
+    if (result.success && result.failed_count === 0) selectedFiles.value = new Set();
   } catch (e: unknown) {
     notify.error("Erreur restauration", String(e));
   }
@@ -383,8 +397,8 @@ onMounted(async () => {
         <div class="how-item"><span class="how-num">1</span><div><strong>Shadow Copy</strong> — Points de restauration VSS de Windows (le plus fiable)</div></div>
         <div class="how-item"><span class="how-num">2</span><div><strong>Corbeille</strong> — Fichiers récemment supprimés mais non vidés</div></div>
         <div class="how-item"><span class="how-num">3</span><div><strong>Journal NTFS</strong> — USN Journal : suppressions récentes sur volumes NTFS</div></div>
-        <div class="how-item"><span class="how-num">4</span><div><strong>Sauvegarde Profil</strong> — Copie via Robocopy de vos dossiers utilisateur</div></div>
-        <div class="how-item"><span class="how-num">5</span><div><strong>Récupération Disque</strong> — Scan bas niveau via outils tiers (Recuva/TestDisk)</div></div>
+        <div class="how-item"><span class="how-num">4</span><div><strong>Sauvegarde Profil</strong> — Copie des dossiers personnels de chaque compte Windows</div></div>
+        <div class="how-item"><span class="how-num">5</span><div><strong>Récupération Disque</strong> — Copie depuis un disque abîmé, les zones illisibles sont sautées et comptées</div></div>
       </div>
     </div>
 

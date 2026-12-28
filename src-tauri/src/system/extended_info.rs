@@ -23,11 +23,17 @@ pub struct BatteryInfo {
     pub name: String,
     pub status: String,
     pub estimated_charge_remaining: u32,
+    /// mWh, 0 si inconnue.
     pub design_capacity: u32,
+    /// mWh, 0 si inconnue.
     pub full_charge_capacity: u32,
+    /// -1 si la santé n'est pas mesurable (capacités non communiquées).
     pub health_percent: f64,
     pub is_plugged: bool,
+    /// -1 si indisponible.
     pub estimated_runtime_minutes: i64,
+    /// -1 si le nombre de cycles n'est pas communiqué.
+    pub cycle_count: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,16 +59,6 @@ struct Win32Bios {
     SMBIOSMinorVersion: Option<u8>,
 }
 
-#[derive(serde::Deserialize)]
-#[allow(non_snake_case)]
-struct Win32Battery {
-    Name: Option<String>,
-    BatteryStatus: Option<u16>,
-    EstimatedChargeRemaining: Option<u16>,
-    DesignCapacity: Option<u32>,
-    FullChargeCapacity: Option<u32>,
-    EstimatedRunTime: Option<u32>,
-}
 
 // === BIOS ===
 
@@ -116,51 +112,19 @@ fn parse_wmi_date(s: &str) -> String {
 // === Battery ===
 
 pub fn get_battery_extended() -> Result<Option<BatteryInfo>, NiTriTeError> {
-    let wmi = WMIConnection::new().map_err(|e| NiTriTeError::Wmi(e.to_string()))?;
-
-    let results: Vec<Win32Battery> = wmi.raw_query("SELECT * FROM Win32_Battery").map_err(|e| NiTriTeError::Wmi(e.to_string()))?;
-    let bat = match results.into_iter().next() {
-        Some(b) => b,
-        None => return Ok(None),
-    };
-
-    let design = bat.DesignCapacity.unwrap_or(0);
-    let full = bat.FullChargeCapacity.unwrap_or(0);
-    let health = if design > 0 {
-        (full as f64 / design as f64) * 100.0
-    } else {
-        100.0
-    };
-
-    // BatteryStatus: 1=Discharging, 2=AC, 3=Fully Charged
-    let status_code = bat.BatteryStatus.unwrap_or(0);
-    let (status, is_plugged) = match status_code {
-        1 => ("Décharge", false),
-        2 => ("Branchée", true),
-        3 => ("Chargée", true),
-        4 => ("Faible", false),
-        5 => ("Critique", false),
-        6 => ("Charge", true),
-        7 => ("Charge haute", true),
-        _ => ("Inconnu", false),
-    };
-
-    let runtime = bat.EstimatedRunTime.unwrap_or(0);
-    let runtime_minutes = if runtime == 71582788 || runtime == 0 {
-        -1i64 // indisponible
-    } else {
-        runtime as i64
-    };
-
-    Ok(Some(BatteryInfo {
-        name: bat.Name.unwrap_or_else(|| "Batterie".to_string()).trim().to_string(),
-        status: status.to_string(),
-        estimated_charge_remaining: bat.EstimatedChargeRemaining.unwrap_or(0) as u32,
-        design_capacity: design,
-        full_charge_capacity: full,
-        health_percent: (health * 10.0).round() / 10.0,
-        is_plugged,
-        estimated_runtime_minutes: runtime_minutes,
+    // Même source que l'onglet Batterie : Win32_Battery seul ne donne pas les
+    // capacités, la santé valait alors toujours 100 %.
+    let all = crate::system::battery::collect().map_err(NiTriTeError::System)?;
+    Ok(all.into_iter().next().map(|b| BatteryInfo {
+        name: b.name,
+        status: b.status,
+        estimated_charge_remaining: b.estimated_charge_remaining,
+        design_capacity: b.design_capacity,
+        full_charge_capacity: b.full_charge_capacity,
+        health_percent: b.battery_health_percent.map(|h| h as f64).unwrap_or(-1.0),
+        is_plugged: b.power_online.unwrap_or(false) || b.charging.unwrap_or(false),
+        estimated_runtime_minutes: b.time_to_empty_min.map(|m| m as i64).unwrap_or(-1),
+        cycle_count: b.cycle_count.map(|c| c as i64).unwrap_or(-1),
     }))
 }
 

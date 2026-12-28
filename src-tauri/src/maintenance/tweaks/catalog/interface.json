@@ -1,0 +1,1017 @@
+[
+  {
+    "id": "ui.chat-teams",
+    "category": "Interface",
+    "name": "Masquer le bouton Chat (Teams) de la barre des tâches",
+    "description": "Retire l'icône Chat de la barre des tâches Windows 11.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "TaskbarMn",
+        "kind": "DWord",
+        "value": 0
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.chat-politique",
+    "category": "Interface",
+    "name": "Désactiver l'icône Chat par stratégie",
+    "description": "Empêche l'icône Chat de revenir (stratégie machine).",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Chat",
+        "name": "ChatIcon",
+        "kind": "DWord",
+        "value": 3
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.task-view",
+    "category": "Interface",
+    "name": "Masquer le bouton Affichage des tâches",
+    "description": "Retire le bouton Task View de la barre des tâches (Win+Tab reste disponible).",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowTaskViewButton",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.copilot-bouton",
+    "category": "Interface",
+    "name": "Masquer le bouton Copilot",
+    "description": "Retire le bouton Copilot de la barre des tâches.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowCopilotButton",
+        "kind": "DWord",
+        "value": 0
+      }
+    ],
+    "minBuild": 22621
+  },
+  {
+    "id": "ui.copilot-politique",
+    "category": "Interface",
+    "name": "Désactiver Windows Copilot par stratégie",
+    "description": "Désactive Copilot pour l'utilisateur et la machine.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "name": "TurnOffWindowsCopilot",
+        "kind": "DWord",
+        "value": 1
+      },
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "name": "TurnOffWindowsCopilot",
+        "kind": "DWord",
+        "value": 1
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.barre-gauche",
+    "category": "Interface",
+    "name": "Aligner la barre des tâches à gauche",
+    "description": "Place les icônes à gauche, comme Windows 10.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "TaskbarAl",
+        "kind": "DWord",
+        "value": 0
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.recherche-masquee",
+    "category": "Interface",
+    "name": "Masquer la zone de recherche de la barre des tâches",
+    "description": "Supprime la zone de recherche (Windows+S reste disponible).",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        "name": "SearchboxTaskbarMode",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.recherche-icone",
+    "category": "Interface",
+    "name": "Recherche en simple icône",
+    "description": "Réduit la zone de recherche à une icône loupe.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        "name": "SearchboxTaskbarMode",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.recherche-highlights",
+    "category": "Interface",
+    "name": "Désactiver les 'faits marquants' de la recherche",
+    "description": "Retire les illustrations et suggestions du jour dans la recherche.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings",
+        "name": "IsDynamicSearchBoxEnabled",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.recherche-web",
+    "category": "Interface",
+    "name": "Désactiver la recherche Bing dans le menu Démarrer",
+    "description": "Les recherches restent locales, sans suggestions web.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        "name": "BingSearchEnabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "DisableSearchBoxSuggestions",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.cortana-bouton",
+    "category": "Interface",
+    "name": "Masquer le bouton Cortana",
+    "description": "Retire le bouton Cortana de la barre des tâches Windows 10.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowCortanaButton",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.cortana-politique",
+    "category": "Interface",
+    "name": "Désactiver Cortana par stratégie",
+    "description": "Interdit Cortana via la stratégie de recherche.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+        "name": "AllowCortana",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.people",
+    "category": "Interface",
+    "name": "Masquer le bouton Contacts de la barre des tâches",
+    "description": "Retire l'icône People (Windows 10).",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\People",
+        "name": "PeopleBand",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.meet-now",
+    "category": "Interface",
+    "name": "Masquer Se réunir maintenant",
+    "description": "Retire l'icône Meet Now de la zone de notification.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "HideSCAMeetNow",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.menu-classique",
+    "category": "Interface",
+    "name": "Menu contextuel classique (Windows 11)",
+    "description": "Restaure l'ancien menu clic droit complet sans 'Afficher plus d'options'. Redémarrer l'Explorateur.",
+    "risk": "Sur",
+    "reboot": true,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
+        "name": "",
+        "kind": "String",
+        "value": ""
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.demarrer-epingles",
+    "category": "Interface",
+    "name": "Démarrer : plus d'épingles, moins de recommandations",
+    "description": "Affiche davantage d'applications épinglées dans le menu Démarrer.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_Layout",
+        "kind": "DWord",
+        "value": 1
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.demarrer-iris",
+    "category": "Interface",
+    "name": "Démarrer : masquer les suggestions",
+    "description": "Désactive les recommandations et promotions du menu Démarrer.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_IrisRecommendations",
+        "kind": "DWord",
+        "value": 0
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.demarrer-compte",
+    "category": "Interface",
+    "name": "Démarrer : masquer les notifications de compte",
+    "description": "Retire les alertes liées au compte Microsoft dans Démarrer.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_AccountNotifications",
+        "kind": "DWord",
+        "value": 0
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.demarrer-suivi-apps",
+    "category": "Interface",
+    "name": "Ne pas suivre les applications lancées",
+    "description": "Empêche Démarrer de mémoriser les applications les plus utilisées.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_TrackProgs",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.demarrer-docs-recents",
+    "category": "Interface",
+    "name": "Ne pas afficher les documents récents",
+    "description": "Désactive les éléments récents dans Démarrer et les listes de raccourcis.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "Start_TrackDocs",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.demarrer-apps-recentes",
+    "category": "Interface",
+    "name": "Masquer les applications récemment ajoutées",
+    "description": "Retire la liste des applis récemment installées dans Démarrer.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "HideRecentlyAddedApps",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.verrouillage-pubs",
+    "category": "Interface",
+    "name": "Écran de verrouillage : supprimer astuces et publicités",
+    "description": "Retire les faits amusants, astuces et suggestions de l'écran de verrouillage.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "RotatingLockScreenOverlayEnabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338387Enabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "LockScreenOverlayEnabled",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.verrouillage-off",
+    "category": "Interface",
+    "name": "Désactiver l'écran de verrouillage",
+    "description": "Passe directement à l'écran de connexion.",
+    "risk": "Modere",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization",
+        "name": "NoLockScreen",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.suggestions-contenu",
+    "category": "Interface",
+    "name": "Désactiver les contenus suggérés",
+    "description": "Coupe les suggestions de Paramètres, Démarrer et les astuces Windows.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338388Enabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338389Enabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-353694Enabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-353696Enabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-338393Enabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SubscribedContent-310093Enabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SystemPaneSuggestionsEnabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SoftLandingEnabled",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.installs-auto",
+    "category": "Interface",
+    "name": "Bloquer l'installation silencieuse d'applications sponsorisées",
+    "description": "Empêche Windows de réinstaller des jeux et applis promotionnelles.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SilentInstalledAppsEnabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "PreInstalledAppsEnabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "OemPreInstalledAppsEnabled",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "ContentDeliveryAllowed",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.consumer-features",
+    "category": "Interface",
+    "name": "Désactiver les expériences grand public Microsoft",
+    "description": "Stratégie : plus d'applis sponsorisées ni de contenu cloud optimisé.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableWindowsConsumerFeatures",
+        "kind": "DWord",
+        "value": 1
+      },
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableSoftLanding",
+        "kind": "DWord",
+        "value": 1
+      },
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableCloudOptimizedContent",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.spotlight",
+    "category": "Interface",
+    "name": "Désactiver Windows Spotlight",
+    "description": "Supprime les fonds d'écran Spotlight.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableWindowsSpotlightFeatures",
+        "kind": "DWord",
+        "value": 1
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Policies\\Microsoft\\Windows\\CloudContent",
+        "name": "DisableSpotlightCollectionOnDesktop",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.spotlight-icone",
+    "category": "Interface",
+    "name": "Masquer l'icône Spotlight du bureau",
+    "description": "Retire 'En savoir plus sur cette image'.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel",
+        "name": "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}",
+        "kind": "DWord",
+        "value": 1
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.ecran-bienvenue",
+    "category": "Interface",
+    "name": "Désactiver l'écran de bienvenue après mise à jour",
+    "description": "Supprime les pages 'Terminons la configuration' et de bienvenue.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement",
+        "name": "ScoobeSystemSettingEnabled",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.animations-fenetres",
+    "category": "Interface",
+    "name": "Désactiver l'animation d'ouverture/fermeture des fenêtres",
+    "description": "Réduit/agrandit les fenêtres instantanément.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop\\WindowMetrics",
+        "name": "MinAnimate",
+        "kind": "String",
+        "value": "0"
+      }
+    ]
+  },
+  {
+    "id": "ui.animations-barre",
+    "category": "Interface",
+    "name": "Désactiver les animations de la barre des tâches",
+    "description": "Supprime les animations de la barre des tâches.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "TaskbarAnimations",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.ombres-listes",
+    "category": "Interface",
+    "name": "Désactiver l'ombre des étiquettes d'icônes",
+    "description": "Retire l'ombre portée sous les noms d'icônes du bureau.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ListviewShadow",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.menu-delai",
+    "category": "Interface",
+    "name": "Menus instantanés (délai d'affichage à 0)",
+    "description": "Supprime le délai d'ouverture des menus.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "MenuShowDelay",
+        "kind": "String",
+        "value": "0"
+      }
+    ]
+  },
+  {
+    "id": "ui.transparence",
+    "category": "Interface",
+    "name": "Désactiver les effets de transparence",
+    "description": "Allège le rendu de l'interface.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "EnableTransparency",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.mode-sombre",
+    "category": "Interface",
+    "name": "Activer le mode sombre",
+    "description": "Thème sombre pour Windows et les applications.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "AppsUseLightTheme",
+        "kind": "DWord",
+        "value": 0
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "SystemUsesLightTheme",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.son-demarrage",
+    "category": "Interface",
+    "name": "Désactiver le son de démarrage",
+    "description": "Windows démarre sans jingle.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\LogonUI\\BootAnimation",
+        "name": "DisableStartupSound",
+        "kind": "DWord",
+        "value": 1
+      },
+      {
+        "type": "reg",
+        "hive": "HKLM",
+        "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "name": "DisableStartupSound",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.touches-collantes",
+    "category": "Interface",
+    "name": "Désactiver les invites des touches rémanentes",
+    "description": "Plus de popup après 5 appuis sur Maj, ni des touches bascule/filtre.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": true,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Control Panel\\Accessibility\\StickyKeys",
+        "name": "Flags",
+        "kind": "String",
+        "value": "506"
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Control Panel\\Accessibility\\Keyboard Response",
+        "name": "Flags",
+        "kind": "String",
+        "value": "122"
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Control Panel\\Accessibility\\ToggleKeys",
+        "name": "Flags",
+        "kind": "String",
+        "value": "58"
+      }
+    ]
+  },
+  {
+    "id": "ui.secousse-fenetre",
+    "category": "Interface",
+    "name": "Désactiver Aero Shake",
+    "description": "Secouer une fenêtre ne réduit plus les autres.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "DisallowShaking",
+        "kind": "DWord",
+        "value": 1
+      }
+    ]
+  },
+  {
+    "id": "ui.notifications-toast",
+    "category": "Interface",
+    "name": "Désactiver les notifications toast",
+    "description": "Coupe les bulles de notification des applications.",
+    "risk": "Modere",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications",
+        "name": "ToastEnabled",
+        "kind": "DWord",
+        "value": 0
+      }
+    ]
+  },
+  {
+    "id": "ui.horloge-secondes",
+    "category": "Interface",
+    "name": "Afficher les secondes dans l'horloge",
+    "description": "Ajoute les secondes à l'horloge de la barre des tâches.",
+    "risk": "Sur",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowSecondsInSystemClock",
+        "kind": "DWord",
+        "value": 1
+      }
+    ],
+    "minBuild": 22000
+  },
+  {
+    "id": "ui.fermeture-rapide",
+    "category": "Interface",
+    "name": "Fermeture rapide des applications bloquées",
+    "description": "Réduit à 2 s l'attente avant de fermer applications et services.",
+    "risk": "Modere",
+    "reboot": false,
+    "gaming": false,
+    "oneClick": false,
+    "ops": [
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "AutoEndTasks",
+        "kind": "String",
+        "value": "1"
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "HungAppTimeout",
+        "kind": "String",
+        "value": "2000"
+      },
+      {
+        "type": "reg",
+        "hive": "HKCU",
+        "key": "Control Panel\\Desktop",
+        "name": "WaitToKillAppTimeout",
+        "kind": "String",
+        "value": "2000"
+      }
+    ]
+  }
+]

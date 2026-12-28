@@ -1,5 +1,7 @@
 import { invoke, invokeRaw, useNotificationStore, fullRegPath, oneLine, type Solution } from "./scanExportHelpers";
 import type { ScanResult, BatteryDetailed } from "@/types/diagnostic";
+import { batteryRows } from "@/utils/batteryFormat";
+import { textLines as bitlockerLines } from "@/utils/bitlockerFormat";
 
 export async function exportScanTxt(
   scanResult: ScanResult | null,
@@ -86,15 +88,7 @@ export async function exportScanTxt(
   if (batteries?.length) {
     lines.push(sec("BATTERIE"), THIN);
     for (const b of batteries) {
-      lines.push(kv("Nom",               b.name               || "N/A"));
-      lines.push(kv("Statut",            b.status             || "N/A"));
-      lines.push(kv("Charge",            b.estimated_charge_remaining != null ? `${b.estimated_charge_remaining}%` : "N/A"));
-      lines.push(kv("Autonomie estimee", b.estimated_run_time || "N/A"));
-      lines.push(kv("Capacite originale", b.design_capacity       != null ? `${b.design_capacity} mWh` : "N/A"));
-      lines.push(kv("Capacite actuelle",  b.full_charge_capacity  != null ? `${b.full_charge_capacity} mWh` : "N/A"));
-      lines.push(kv("Sante batterie",    b.battery_health_percent != null ? `${b.battery_health_percent.toFixed(0)}%` : "N/A"));
-      lines.push(kv("Chimie",            b.chemistry          || "N/A"));
-      lines.push(kv("Cycles",            b.cycle_count        != null ? String(b.cycle_count) : "N/A"));
+      for (const [label, value] of batteryRows(b)) lines.push(kv(label, value));
       if (batteries.length > 1) lines.push(THIN);
     }
     lines.push("");
@@ -122,13 +116,7 @@ export async function exportScanTxt(
     kv("Type activation Win.", sr.activation_type || "N/A"),
     kv("Type activation Office", sr.office_activation_type || "N/A"),
   );
-  if (sr.bitlocker_volumes?.length) {
-    for (const bv of sr.bitlocker_volumes) {
-      const prot = bv.protection_status === "On" || bv.protection_status === "1" ? "Protege" : "Non protege";
-      lines.push(kv(`BitLocker ${bv.drive}`, prot));
-      if (bv.recovery_password) lines.push(kv("  Cle recuperation", bv.recovery_password));
-    }
-  } else { lines.push(kv("BitLocker", "Aucun volume chiffre")); }
+  lines.push(kv("BitLocker", ""), ...bitlockerLines(sr.bitlocker_volumes, sr.bitlocker_error, sr.bitlocker_checked).map(l => `    ${l}`));
   lines.push("");
 
   lines.push(sec("INTEGRITE SYSTEME"), THIN,

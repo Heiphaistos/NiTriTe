@@ -421,6 +421,17 @@ pub fn delete_residuals(paths: Vec<String>) -> ResidualCleanResult {
     if paths.is_empty() {
         return ResidualCleanResult { success: true, deleted_count: 0, failed_count: 0, message: "Rien à supprimer.".into() };
     }
+    // Rien n'est supprimé hors de ce que l'analyse des résidus peut produire.
+    let roots = ResidualRoots::from_env();
+    let requested = paths.len();
+    let paths: Vec<String> = paths.into_iter().filter(|p| is_safe_residual(p) && residual_in_scope(p, &roots)).collect();
+    let refused = requested - paths.len();
+    if paths.is_empty() {
+        return ResidualCleanResult {
+            success: false, deleted_count: 0, failed_count: refused,
+            message: format!("{refused} élément(s) refusé(s) : hors des emplacements de résidus ou protégés."),
+        };
+    }
     let paths_json = ps_lit(&serde_json::to_string(&paths).unwrap_or_default());
     let ps = format!(r#"
 $items = {} | ConvertFrom-Json
@@ -500,11 +511,11 @@ foreach ($item in $items) {{
         $payload = $parts[1]
         if ($prefix -eq 'FS' -and $payload -like 'Menu:*') {{
             $path = ($payload -split ':', 2)[1]
-            Remove-Item $path -Recurse -Force -ErrorAction Stop; $ok++
+            Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop; $ok++
         }} elseif ($prefix -eq 'FS') {{
-            Remove-Item $payload -Recurse -Force -ErrorAction Stop; $ok++
+            Remove-Item -LiteralPath $payload -Recurse -Force -ErrorAction Stop; $ok++
         }} elseif ($prefix -eq 'RK') {{
-            Remove-Item $payload -Recurse -Force -ErrorAction Stop; $ok++
+            Remove-Item -LiteralPath $payload -Recurse -Force -ErrorAction Stop; $ok++
         }} elseif ($prefix -eq 'EX') {{
             # -EA SilentlyContinue sur les deux (l'entree n'existe que dans UNE
             # des deux ruches) puis $ok++ inconditionnel comptait toujours cette
@@ -518,7 +529,7 @@ foreach ($item in $items) {{
             $stillHklm = $null -ne (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name $payload -ErrorAction SilentlyContinue)
             if ($stillHkcu -or $stillHklm) {{ $fail++ }} else {{ $ok++ }}
         }} elseif ($prefix -eq 'LN') {{
-            Remove-Item $payload -Force -ErrorAction Stop; $ok++
+            Remove-Item -LiteralPath $payload -Force -ErrorAction Stop; $ok++
         }} else {{ $fail++ }}
     }} catch {{ $fail++ }}
 }}
@@ -531,10 +542,15 @@ foreach ($item in $items) {{
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
                 let ok   = v["ok"].as_u64().unwrap_or(0) as usize;
                 let fail = v["fail"].as_u64().unwrap_or(0) as usize;
+                let fail = fail + refused;
                 ResidualCleanResult {
                     success: fail == 0,
                     deleted_count: ok, failed_count: fail,
-                    message: format!("{} résidu(s) supprimé(s), {} échec(s)", ok, fail),
+                    message: if refused > 0 {
+                        format!("{ok} résidu(s) supprimé(s), {fail} échec(s) dont {refused} refusé(s) (hors des emplacements de résidus)")
+                    } else {
+                        format!("{ok} résidu(s) supprimé(s), {fail} échec(s)")
+                    },
                 }
             } else {
                 ResidualCleanResult { success: false, deleted_count: 0, failed_count: paths.len(), message: "Erreur parse".into() }
@@ -592,6 +608,86 @@ fn is_safe_residual(item: &str) -> bool {
     }
 }
 
+/// Dossiers que l'analyse des résidus parcourt. La suppression n'accepte que
+/// ce que l'analyse peut produire : un enfant DIRECT de l'un de ces dossiers.
+pub(crate) struct ResidualRoots {
+    /// Parents autorisés pour `FS:` (AppData, ProgramData…).
+    pub fs: Vec<String>,
+    /// Parents autorisés pour `FS:Menu:` et ancêtres autorisés pour `LN:`.
+    pub shortcuts: Vec<String>,
+}
+
+impl ResidualRoots {
+    fn from_env() -> ResidualRoots {
+        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
+        let mut fs = Vec::new();
+        let mut shortcuts = Vec::new();
+        if let Some(a) = var("APPDATA") {
+            shortcuts.push(format!("{a}\\Microsoft\\Windows\\Start Menu\\Programs"));
+            fs.push(a);
+        }
+        if let Some(l) = var("LOCALAPPDATA") {
+            fs.push(format!("{l}\\Programs"));
+            fs.push(format!("{l}\\Temp"));
+            fs.push(l);
+        }
+        if let Some(p) = var("ProgramData") { fs.push(p); }
+        if let Some(u) = var("USERPROFILE") { shortcuts.push(format!("{u}\\Desktop")); }
+        ResidualRoots { fs, shortcuts }
+    }
+}
+
+fn norm_path(p: &str) -> String {
+    p.replace('/', "\\").trim_end_matches('\\').to_lowercase()
+}
+
+/// Chemin absolu simple : pas de `..`, pas de joker, pas de flux alterné.
+fn plain_path(raw: &str) -> bool {
+    let b = raw.as_bytes();
+    b.len() >= 4 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+        && !raw.contains("..") && !raw[2..].contains(':')
+        && !raw.contains(['*', '?', '<', '>', '|', '"'])
+}
+
+fn parent_of(norm: &str) -> &str {
+    norm.rsplit_once('\\').map(|(p, _)| p).unwrap_or("")
+}
+
+/// Liste blanche de structure, en plus de la liste noire de `is_safe_residual`.
+/// La commande reçoit ses chemins de l'interface : sans ce contrôle, n'importe
+/// quel dossier hors des quelques dossiers système interdits (Documents, un
+/// profil entier, `C:\\Program Files`…) passait la garde et partait en
+/// `Remove-Item -Recurse -Force`.
+pub(crate) fn residual_in_scope(item: &str, roots: &ResidualRoots) -> bool {
+    let Some((prefix, rest)) = item.split_once(':') else { return false };
+    let is_root = |list: &[String], candidate: &str| list.iter().any(|r| norm_path(r) == candidate);
+    match prefix {
+        "FS" => {
+            let (raw, menu) = match rest.strip_prefix("Menu:") { Some(r) => (r, true), None => (rest, false) };
+            if !plain_path(raw) { return false; }
+            let n = norm_path(raw);
+            is_root(if menu { &roots.shortcuts } else { &roots.fs }, parent_of(&n))
+        }
+        "LN" => {
+            if !plain_path(rest) { return false; }
+            let n = norm_path(rest);
+            n.ends_with(".lnk") && roots.shortcuts.iter().any(|r| n.starts_with(&format!("{}\\", norm_path(r))))
+        }
+        "RK" => {
+            let n = normalize_reg_path(rest).to_lowercase();
+            if n.contains(['*', '?', '[', ']']) || n.contains("..") { return false; }
+            const PARENTS: [&str; 3] = ["hkcu:\\software", "hklm:\\software", "hklm:\\software\\wow6432node"];
+            const NEVER: [&str; 9] = ["microsoft", "classes", "policies", "wow6432node", "windows", "clients", "registeredapplications", "odbc", "drivers"];
+            let n = n.trim_end_matches('\\');
+            let Some((parent, leaf)) = n.rsplit_once('\\') else { return false };
+            PARENTS.contains(&parent) && !leaf.is_empty() && !NEVER.contains(&leaf)
+        }
+        // Nom de valeur sous ...\\Run : jamais un chemin.
+        "EX" => !rest.is_empty() && rest.len() <= 260 && !rest.contains(['\\', '/', '*', '?']),
+        _ => false,
+    }
+}
+
 /// « Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\X » -> « HKCU:\X »
 /// (forme comparee par les listes de cles interdites).
 fn normalize_reg_path(p: &str) -> String {
@@ -609,8 +705,9 @@ pub fn extract_residuals(paths: Vec<String>, target: String) -> ResidualCleanRes
     if paths.is_empty() {
         return ResidualCleanResult { success: true, deleted_count: 0, failed_count: 0, message: "Rien à extraire.".into() };
     }
-    let skipped = paths.iter().filter(|p| !is_safe_residual(p)).count();
-    let paths: Vec<String> = paths.into_iter().filter(|p| is_safe_residual(p)).collect();
+    let roots = ResidualRoots::from_env();
+    let skipped = paths.iter().filter(|p| !(is_safe_residual(p) && residual_in_scope(p, &roots))).count();
+    let paths: Vec<String> = paths.into_iter().filter(|p| is_safe_residual(p) && residual_in_scope(p, &roots)).collect();
     if paths.is_empty() {
         return ResidualCleanResult {
             success: false, deleted_count: 0, failed_count: skipped,
@@ -735,6 +832,56 @@ mod uninstaller_tests {
         let has_replacement_char = apps.iter().any(|a| a.name.contains('\u{FFFD}') || a.publisher.contains('\u{FFFD}'));
         assert!(!has_replacement_char, "mojibake détecté dans un DisplayName/Publisher réel : {:?}",
             apps.iter().find(|a| a.name.contains('\u{FFFD}') || a.publisher.contains('\u{FFFD}')));
+    }
+
+    fn roots() -> ResidualRoots {
+        ResidualRoots {
+            fs: vec![
+                r"C:\Users\Jean\AppData\Roaming".into(), r"C:\Users\Jean\AppData\Local".into(),
+                r"C:\Users\Jean\AppData\Local\Programs".into(), r"C:\ProgramData".into(),
+            ],
+            shortcuts: vec![
+                r"C:\Users\Jean\AppData\Roaming\Microsoft\Windows\Start Menu\Programs".into(),
+                r"C:\Users\Jean\Desktop".into(),
+            ],
+        }
+    }
+
+    #[test]
+    fn only_direct_children_of_scanned_roots_are_deletable() {
+        let r = roots();
+        assert!(residual_in_scope(r"FS:C:\Users\Jean\AppData\Roaming\Discord", &r));
+        assert!(residual_in_scope(r"FS:c:\programdata\Discord\", &r));
+        assert!(residual_in_scope(r"FS:Menu:C:\Users\Jean\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Discord Inc", &r));
+        // Données de l'utilisateur, racines et dossiers entiers : jamais.
+        for bad in [
+            r"FS:C:\Users\Jean\Documents", r"FS:C:\Users\Jean", r"FS:C:\Users\Jean\AppData\Roaming",
+            r"FS:C:\Program Files", r"FS:C:\Program Files\Discord", r"FS:D:\Sauvegardes\Discord",
+            r"FS:C:\ProgramData\Discord\..\..\Users", r"FS:C:\ProgramData\*", r"FS:C:\ProgramData\Discord\cache",
+            r"FS:\\serveur\partage\Discord", r"FS:Menu:C:\Users\Jean\AppData\Roaming\Discord",
+            r"FS:C:\ProgramData\Discord:flux",
+        ] {
+            assert!(!residual_in_scope(bad, &r), "{bad}");
+        }
+    }
+
+    #[test]
+    fn shortcuts_and_registry_scope() {
+        let r = roots();
+        assert!(residual_in_scope(r"LN:C:\Users\Jean\Desktop\Discord.lnk", &r));
+        assert!(residual_in_scope(r"LN:C:\Users\Jean\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Discord Inc\Discord.LNK", &r));
+        assert!(!residual_in_scope(r"LN:C:\Users\Jean\Desktop\Rapport.docx", &r));
+        assert!(!residual_in_scope(r"LN:C:\Users\Jean\Documents\x.lnk", &r));
+        assert!(residual_in_scope(r"RK:HKCU:\SOFTWARE\Discord", &r));
+        assert!(residual_in_scope(r"RK:HKLM:\SOFTWARE\WOW6432Node\Discord", &r));
+        assert!(residual_in_scope(r"RK:Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Discord", &r));
+        for bad in [r"RK:HKLM:\SOFTWARE\Microsoft", r"RK:HKLM:\SOFTWARE", r"RK:HKLM:\SYSTEM\CurrentControlSet",
+                    r"RK:HKCU:\SOFTWARE\Discord\Sous", r"RK:HKLM:\SOFTWARE\Classes", r"RK:HKCU:\SOFTWARE\*"] {
+            assert!(!residual_in_scope(bad, &r), "{bad}");
+        }
+        assert!(residual_in_scope("EX:Discord", &r));
+        assert!(!residual_in_scope(r"EX:..\..\x", &r));
+        assert!(!residual_in_scope("ZZ:x", &r));
     }
 
     #[test]

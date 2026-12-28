@@ -165,10 +165,17 @@ export function useProactiveAlerts(thresholds: AlertThresholds = DEFAULT_THRESHO
       const smart = await invoke<SmartDiskInfo[]>('get_smart_info');
       const currentSmartIds = new Set<string>();
       for (const s of smart) {
+        // Valeurs SMART réelles (attributs 5 et 197) ; -1 = non exposé par le disque.
         if (s.reallocated_sectors > 0) {
           const id = `smart-realloc-${s.name}`;
+          addAlert(id, 'smart', 'warning',
+            `${s.name}: ${s.reallocated_sectors} secteur(s) réalloué(s) — sauvegardez les données, disque à remplacer si ce nombre augmente`);
+          currentSmartIds.add(id);
+        }
+        if (s.pending_sectors > 0) {
+          const id = `smart-pending-${s.name}`;
           addAlert(id, 'smart', 'critical',
-            `${s.name}: ${s.reallocated_sectors} secteur(s) réalloué(s) — Défaillance imminente!`);
+            `${s.name}: ${s.pending_sectors} secteur(s) illisible(s) en attente de réallocation — sauvegardez maintenant`);
           currentSmartIds.add(id);
         }
         const healthy = ['ok', 'good', 'passed', 'sain', 'healthy'];

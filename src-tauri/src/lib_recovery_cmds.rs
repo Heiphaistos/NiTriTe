@@ -9,17 +9,44 @@ async fn get_disks_for_clone() -> Result<Vec<system::clone::DiskInfo>, NiTriTeEr
 }
 
 #[tauri::command]
-async fn start_system_image(target_drive: String, window: tauri::Window) -> Result<system::clone::CloneResult, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::clone::create_system_image(target_drive, &window))
+async fn start_system_image(target_drive: String, app: tauri::AppHandle) -> Result<system::clone::CloneResult, NiTriTeError> {
+    tokio::task::spawn_blocking(move || system::clone::create_system_image(target_drive, &app))
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))
 }
 
 #[tauri::command]
-async fn start_robocopy_clone(source_drive: String, target_drive: String, window: tauri::Window) -> Result<system::clone::CloneResult, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::clone::clone_with_robocopy(source_drive, target_drive, &window))
+async fn start_robocopy_clone(source_drive: String, target_drive: String, app: tauri::AppHandle) -> Result<system::clone::CloneResult, NiTriTeError> {
+    tokio::task::spawn_blocking(move || system::clone::clone_with_robocopy(source_drive, target_drive, &app))
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))
+}
+
+// === Opérations longues : suivi, pause, reprise, arrêt ===
+
+#[tauri::command]
+fn jobs_list() -> Vec<system::jobs::JobSnapshot> {
+    system::jobs::list()
+}
+
+#[tauri::command]
+fn job_pause(id: String) -> bool {
+    system::jobs::pause(&id)
+}
+
+#[tauri::command]
+fn job_resume(id: String) -> bool {
+    system::jobs::resume(&id)
+}
+
+#[tauri::command]
+fn job_cancel(id: String) -> bool {
+    system::jobs::cancel(&id)
+}
+
+#[tauri::command]
+fn job_dismiss(id: String) -> bool {
+    system::jobs::dismiss(&id)
 }
 
 // === Récupération de Données ===
@@ -39,8 +66,8 @@ async fn browse_shadow_copy(device_path: String, relative_path: String) -> Resul
 }
 
 #[tauri::command]
-async fn restore_from_shadow(source_path: String, target_folder: String) -> Result<system::data_recovery::RestoreResult, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::data_recovery::restore_from_shadow(source_path, target_folder))
+async fn restore_from_shadow(source_path: String, target_folder: String, app: tauri::AppHandle) -> Result<system::data_recovery::RestoreResult, NiTriTeError> {
+    tokio::task::spawn_blocking(move || system::data_recovery::restore_from_shadow(source_path, target_folder, &app))
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))
 }
@@ -63,7 +90,8 @@ async fn restore_recycle_bin_item(original_path: String) -> Result<system::data_
 async fn scan_deleted_files(drive: String) -> Result<Vec<system::data_recovery::RecoveredFile>, NiTriTeError> {
     tokio::task::spawn_blocking(move || system::data_recovery::scan_deleted_files(drive))
         .await
-        .map_err(|e| NiTriTeError::System(e.to_string()))
+        .map_err(|e| NiTriTeError::System(e.to_string()))?
+        .map_err(NiTriTeError::System)
 }
 
 #[tauri::command]
@@ -74,8 +102,8 @@ async fn search_shadow_copy(device_path: String, query: String, base_path: Strin
 }
 
 #[tauri::command]
-async fn restore_files_batch(files: Vec<String>, target_folder: String) -> Result<system::data_recovery::BatchRestoreResult, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::data_recovery::restore_files_batch(files, target_folder))
+async fn restore_files_batch(files: Vec<String>, target_folder: String, app: tauri::AppHandle) -> Result<system::data_recovery::BatchRestoreResult, NiTriTeError> {
+    tokio::task::spawn_blocking(move || system::data_recovery::restore_files_batch(files, target_folder, &app))
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))
 }
@@ -99,9 +127,9 @@ async fn recover_files_safe(
     files: Vec<String>,
     target_folder: String,
     safe_mode: bool,
-    window: tauri::Window,
+    app: tauri::AppHandle,
 ) -> Result<system::data_recovery::BatchRestoreResult, NiTriTeError> {
-    tokio::task::spawn_blocking(move || system::data_recovery::recover_files_safe(files, target_folder, safe_mode, &window))
+    tokio::task::spawn_blocking(move || system::data_recovery::recover_files_safe(files, target_folder, safe_mode, &app))
         .await
         .map_err(|e| NiTriTeError::System(e.to_string()))
 }
@@ -117,10 +145,10 @@ async fn get_user_profile_folders() -> Result<Vec<system::data_recovery::UserFol
 async fn backup_user_folders(
     folders: Vec<String>,
     target: String,
-    window: tauri::Window,
+    app: tauri::AppHandle,
 ) -> Result<system::data_recovery::BackupResult, NiTriTeError> {
     tokio::task::spawn_blocking(move || {
-        system::data_recovery::backup_user_folders(folders, target, &window)
+        system::data_recovery::backup_user_folders(folders, target, &app)
     })
     .await
     .map_err(|e| NiTriTeError::System(e.to_string()))
@@ -198,7 +226,8 @@ async fn compare_shadow_with_current(
 async fn scan_all_deleted_files() -> Result<Vec<system::data_recovery::RecoveredFile>, NiTriTeError> {
     tokio::task::spawn_blocking(system::data_recovery::scan_all_deleted_files)
         .await
-        .map_err(|e| NiTriTeError::System(e.to_string()))
+        .map_err(|e| NiTriTeError::System(e.to_string()))?
+        .map_err(NiTriTeError::System)
 }
 
 // === Gestionnaire de Partitions ===
@@ -318,10 +347,10 @@ async fn get_ntfs_drives() -> Result<Vec<String>, NiTriTeError> {
 async fn create_disk_image_cmd(
     disk_index: u32,
     output_path: String,
-    window: tauri::Window,
+    app: tauri::AppHandle,
 ) -> Result<system::advanced_recovery::DiskImageResult, NiTriTeError> {
     tokio::task::spawn_blocking(move || {
-        system::advanced_recovery::create_disk_image(disk_index, output_path, &window)
+        system::advanced_recovery::create_disk_image(disk_index, output_path, &app)
     })
     .await
     .map_err(|e| NiTriTeError::System(e.to_string()))
@@ -330,10 +359,10 @@ async fn create_disk_image_cmd(
 #[tauri::command]
 async fn surface_test_volume_cmd(
     drive_letter: String,
-    window: tauri::Window,
+    app: tauri::AppHandle,
 ) -> Result<system::advanced_recovery::SurfaceTestResult, NiTriTeError> {
     tokio::task::spawn_blocking(move || {
-        system::advanced_recovery::surface_test_volume(drive_letter, &window)
+        system::advanced_recovery::surface_test_volume(drive_letter, &app)
     })
     .await
     .map_err(|e| NiTriTeError::System(e.to_string()))

@@ -53,6 +53,28 @@ jobs:
         run: cargo install cargo-audit --quiet && cargo audit
       - run: npm run test -- --run
 
+  # Tests Rust sur un vrai Windows : le backend n'existe que pour Windows
+  # (registre, ruches SAM, PowerShell 5.1, API disque). Les jobs Linux ci-dessus
+  # ne compilent ni n'exécutent aucun de ses tests.
+  rust-windows:
+    name: Rust Tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Tauri embarque le dossier dist à la compilation : il doit exister.
+      - run: npx vite build
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - name: Cargo test
+        working-directory: src-tauri
+        run: cargo test --lib
+
   visual:
     name: Visual Tests (modèles d'interface)
     runs-on: ubuntu-latest

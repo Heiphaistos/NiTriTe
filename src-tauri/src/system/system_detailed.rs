@@ -42,13 +42,7 @@ pub struct AudioDevice { pub name: String, pub manufacturer: String, pub status:
 #[derive(Debug, Serialize, Clone)]
 pub struct UsbDevice { pub name: String, pub device_id: String, pub manufacturer: String, pub status: String, pub pnp_class: String }
 
-#[derive(Debug, Serialize, Clone)]
-pub struct BatteryDetailed {
-    pub name: String, pub status: String, pub estimated_charge_remaining: u32,
-    pub estimated_run_time: String, pub design_capacity: u32,
-    pub full_charge_capacity: u32, pub battery_health_percent: f32,
-    pub chemistry: String, pub cycle_count: u32,
-}
+pub use crate::system::battery::BatteryDetailed;
 
 #[derive(Debug, Serialize, Clone)]
 pub struct MonitorDetail {
@@ -343,97 +337,12 @@ pub async fn get_usb_devices() -> Result<Vec<UsbDevice>, String> {
     }).await.map_err(|e| e.to_string())?
 }
 
+/// Toutes les batteries, avec le détail complet (voir `system::battery`).
 #[tauri::command]
 pub async fn get_battery_detailed() -> Result<Vec<BatteryDetailed>, String> {
-    tokio::task::spawn_blocking(|| {
-        #[cfg(target_os = "windows")]
-        {
-            let ps = r#"
-# Force UTF-8 en sortie : les libellés de statut accentués (« Décharge »,
-# « Chargée complète »…) seraient sinon émis en codepage OEM et arriveraient
-# en mojibake côté Rust (from_utf8_lossy) sur Windows FR.
-$OutputEncoding = [System.Text.Encoding]::UTF8; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$results = @()
-# Capacités réelles depuis namespace root\WMI
-$designCap = 0; $fullCap = 0; $cycleCount = 0
-try {
-    $static = Get-WmiObject -Namespace "root\WMI" -Class "BatteryStaticData" -ErrorAction SilentlyContinue
-    if ($static) { $designCap = [int]$static.DesignedCapacity }
-    $full = Get-WmiObject -Namespace "root\WMI" -Class "BatteryFullChargedCapacity" -ErrorAction SilentlyContinue
-    if ($full) { $fullCap = [int]$full.FullChargedCapacity }
-    $cyc = Get-WmiObject -Namespace "root\WMI" -Class "BatteryCycleCount" -ErrorAction SilentlyContinue
-    if ($cyc) { $cycleCount = [int]$cyc.CycleCount }
-} catch {}
-$batteries = Get-WmiObject -Class Win32_Battery -ErrorAction SilentlyContinue
-if ($batteries) {
-    foreach ($b in @($batteries)) {
-        $dc = if ($designCap -gt 0) { $designCap } else { [int]$b.DesignCapacity }
-        $fc = if ($fullCap -gt 0) { $fullCap } else { [int]$b.FullChargeCapacity }
-        $health = if ($dc -gt 0 -and $fc -gt 0) { [math]::Round(($fc / $dc) * 100, 1) } elseif ($dc -gt 0) { 0 } else { 0 }
-        $runTime = if ($b.EstimatedRunTime -eq 71582788 -or $null -eq $b.EstimatedRunTime -or $b.EstimatedRunTime -eq 0) { "En charge" } else { "$($b.EstimatedRunTime) min" }
-        $results += [PSCustomObject]@{
-            Name = if ($b.Name) { $b.Name } else { "Batterie" }
-            Status = switch ($b.BatteryStatus) {
-                1 { "Décharge" } 2 { "Secteur" } 3 { "Chargée complète" }
-                4 { "Faible" } 5 { "Critique" } 6 { "En charge" }
-                7 { "Charge haute" } 8 { "Charge faible" } default { "Inconnu" }
-            }
-            ChargeLevel = [int]$b.EstimatedChargeRemaining
-            RunTime = $runTime
-            DesignCapacity = $dc
-            FullCapacity = $fc
-            HealthPercent = $health
-            Chemistry = switch ($b.Chemistry) {
-                2 { "Inconnu" } 3 { "Lead Acid" } 4 { "NiCd" }
-                5 { "NiMH" } 6 { "Lithium-ion" } 7 { "Zinc Air" } 8 { "Li-Po" }
-                default { "Inconnu" }
-            }
-            CycleCount = $cycleCount
-        }
-    }
-}
-if ($results.Count -eq 0) {
-    $pb = Get-WmiObject -Class Win32_PortableBattery -ErrorAction SilentlyContinue
-    if ($pb) {
-        foreach ($b in @($pb)) {
-            $dc = if ($designCap -gt 0) { $designCap } else { [int]$b.DesignCapacity }
-            $fc = if ($fullCap -gt 0) { $fullCap } else { [int]$b.FullChargeCapacity }
-            $health = if ($dc -gt 0 -and $fc -gt 0) { [math]::Round(($fc / $dc) * 100, 1) } else { 0 }
-            $results += [PSCustomObject]@{
-                Name = if ($b.Name) { $b.Name } else { "Batterie portable" }
-                Status = "Inconnu"; ChargeLevel = 0; RunTime = "N/A"
-                DesignCapacity = $dc; FullCapacity = $fc
-                HealthPercent = $health; Chemistry = "Inconnu"; CycleCount = $cycleCount
-            }
-        }
-    }
-}
-$results | ConvertTo-Json -Depth 2 -Compress
-"#;
-            let out = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", ps])
-                .creation_flags(0x08000000)
-                .output_within(90).map_err(|e| e.to_string())?;
-            let text = crate::maintenance::commands::decode_output(&out.stdout);
-            let trimmed = text.trim();
-            if trimmed.is_empty() || trimmed == "null" { return Ok(vec![]); }
-            let items: Vec<serde_json::Value> = serde_json::from_str(trimmed)
-                .unwrap_or_else(|_| serde_json::from_str(&format!("[{}]", trimmed)).unwrap_or_default());
-            Ok(items.iter().map(|item| BatteryDetailed {
-                name: item["Name"].as_str().unwrap_or("Batterie").to_string(),
-                status: item["Status"].as_str().unwrap_or("Inconnu").to_string(),
-                estimated_charge_remaining: item["ChargeLevel"].as_u64().unwrap_or(0) as u32,
-                estimated_run_time: item["RunTime"].as_str().unwrap_or("N/A").to_string(),
-                design_capacity: item["DesignCapacity"].as_u64().unwrap_or(0) as u32,
-                full_charge_capacity: item["FullCapacity"].as_u64().unwrap_or(0) as u32,
-                battery_health_percent: item["HealthPercent"].as_f64().unwrap_or(0.0) as f32,
-                chemistry: item["Chemistry"].as_str().unwrap_or("Inconnu").to_string(),
-                cycle_count: item["CycleCount"].as_u64().unwrap_or(0) as u32,
-            }).collect())
-        }
-        #[cfg(not(target_os = "windows"))]
-        Ok(vec![])
-    }).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(crate::system::battery::collect)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -624,75 +533,20 @@ $win = $allProducts | Where-Object { $_.Name -like "*Windows*" } | Sort-Object L
 # Office : requête séparée sans filtre PartialProductKey (Ohook/KMS n'en a pas)
 $office = Get-WmiObject -Query "SELECT Name,LicenseStatus,PartialProductKey FROM SoftwareLicensingProduct WHERE (Name LIKE '%Office%' OR Name LIKE '%Microsoft 365%' OR Name LIKE '%Visio%' OR Name LIKE '%Project%')" -ErrorAction SilentlyContinue | Sort-Object LicenseStatus | Select-Object -First 1
 
-# Décodage clé complète : OA3 (OEM UEFI) en priorité, sinon DigitalProductId
+# Clé OEM du firmware UEFI/BIOS. La clé du registre (DigitalProductId) est
+# décodée côté Rust : l'ancien décodage ici ignorait le format Windows 8+
+# (lettre « N ») et renvoyait une clé fausse.
 function Get-FullKey {
-    # 1. Clé OEM dans le firmware UEFI/BIOS
     try {
         $sls = Get-WmiObject -Class SoftwareLicensingService -ErrorAction SilentlyContinue
         if ($sls -and $sls.OA3xOriginalProductKey) { return $sls.OA3xOriginalProductKey }
     } catch {}
-    # 2. Décodage depuis le registre DigitalProductId
-    try {
-        $regPath = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
-        $raw = (Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue).DigitalProductId
-        if ($null -eq $raw -or $raw.Length -lt 67) { return "" }
-        $offset = 52
-        $isWin8 = [int][math]::Floor($raw[66] / 6) -band 1
-        $raw[66] = ($raw[66] -band 0xF7) -bor (($isWin8 -band 2) * 4)
-        $maps = "BCDFGHJKMPQRTVWXY2346789"
-        $result = ""; $n = 0
-        for ($i = 24; $i -ge 0; $i--) {
-            $n = 0
-            for ($j = 14; $j -ge 0; $j--) {
-                $n = ($n * 256) -bxor [int]$raw[$j + $offset]
-                $raw[$j + $offset] = [int][math]::Floor($n / 24)
-                $n = $n % 24
-            }
-            $result = $maps[$n] + $result
-            if ($i % 5 -eq 0 -and $i -ne 0) { $result = "-" + $result }
-        }
-        return $result
-    } catch { return "" }
+    return ""
 }
 $fullKey = Get-FullKey
 
 function Get-OfficeKey {
-    $maps = "BCDFGHJKMPQRTVWXY2346789"
     $isCTR = Test-Path 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue
-    $bases = @(
-        'HKLM:\SOFTWARE\Microsoft\Office\16.0\Registration',
-        'HKLM:\SOFTWARE\Microsoft\Office\15.0\Registration',
-        'HKLM:\SOFTWARE\Microsoft\Office\14.0\Registration',
-        'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\16.0\Registration',
-        'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\15.0\Registration',
-        'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\14.0\Registration'
-    )
-    foreach ($b in $bases) {
-        if (-not (Test-Path $b -ErrorAction SilentlyContinue)) { continue }
-        foreach ($sk in (Get-ChildItem $b -ErrorAction SilentlyContinue)) {
-            try {
-                $raw = (Get-ItemProperty $sk.PSPath -ErrorAction SilentlyContinue).DigitalProductId
-                if ($null -eq $raw -or $raw.Length -lt 67) { continue }
-                # Clone obligatoire — l'algo modifie le tableau en place
-                $rc = [byte[]]$raw.Clone()
-                $offset = 52; $result = ""
-                for ($i = 24; $i -ge 0; $i--) {
-                    $n = 0
-                    for ($j = 14; $j -ge 0; $j--) {
-                        $n = ($n * 256) -bxor [int]$rc[$j + $offset]
-                        $rc[$j + $offset] = [int][math]::Floor($n / 24)
-                        $n = $n % 24
-                    }
-                    $result = $maps[$n] + $result
-                    if ($i % 5 -eq 0 -and $i -ne 0) { $result = "-" + $result }
-                }
-                # Valider strictement le format XXXXX-XXXXX-XXXXX-XXXXX-XXXXX
-                if ($result -match '^[BCDFGHJKMPQRTVWXY2346789]{5}-[BCDFGHJKMPQRTVWXY2346789]{5}-[BCDFGHJKMPQRTVWXY2346789]{5}-[BCDFGHJKMPQRTVWXY2346789]{5}-[BCDFGHJKMPQRTVWXY2346789]{5}$') {
-                    return $result
-                }
-            } catch {}
-        }
-    }
     # Fallback : clé partielle + type (C2R/365 ne stocke pas la clé complète)
     try {
         $lp = Get-WmiObject -Query "SELECT Name,PartialProductKey FROM SoftwareLicensingProduct WHERE PartialProductKey IS NOT NULL AND (Name LIKE '%Office%' OR Name LIKE '%Microsoft 365%')" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -732,13 +586,13 @@ $officeFullKey = Get-OfficeKey
                 product_name: v["ProductName"].as_str().unwrap_or("Windows").to_string(),
                 activation_status: v["ActivationStatus"].as_str().unwrap_or("Inconnu").to_string(),
                 partial_product_key: v["PartialKey"].as_str().unwrap_or("N/A").to_string(),
-                full_product_key: v["FullKey"].as_str().unwrap_or("").to_string(),
+                full_product_key: crate::system::product_key::windows_key_display(v["FullKey"].as_str().unwrap_or("")),
                 license_status: v["Description"].as_str().unwrap_or("").to_string(),
                 license_family: v["LicenseFamily"].as_str().unwrap_or("").to_string(),
                 office_name: v["OfficeName"].as_str().unwrap_or("").to_string(),
                 office_status: v["OfficeStatus"].as_str().unwrap_or("").to_string(),
                 office_key: v["OfficeKey"].as_str().unwrap_or("").to_string(),
-                office_full_key: v["OfficeFullKey"].as_str().unwrap_or("").to_string(),
+                office_full_key: crate::system::product_key::office_key_display(v["OfficeFullKey"].as_str().unwrap_or("")),
             })
         }
         #[cfg(not(target_os = "windows"))]
@@ -761,41 +615,22 @@ pub async fn get_installed_updates() -> Result<Vec<InstalledUpdate>, String> {
     }).await.map_err(|e| e.to_string())?
 }
 
-/// Retourne les infos BitLocker de tous les volumes (pour l'export diagnostic).
+/// Retourne les infos BitLocker de tous les volumes (pour l'export diagnostic) :
+/// état, toutes les clés de récupération avec leur identifiant, et un
+/// avertissement explicite si la lecture a échoué.
 #[tauri::command]
 pub async fn get_bitlocker_report() -> Result<String, String> {
-    tokio::task::spawn_blocking(|| {
-        #[cfg(target_os = "windows")]
-        {
-            use std::process::Command;
-            use std::os::windows::process::CommandExt;
-            // Script injecté directement via -Command pour éviter la race condition TOCTOU
-            // (plus de fichier temporaire à nom fixe sur disque)
-            let script = "$OutputEncoding=[System.Text.Encoding]::UTF8;\
-[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;\
-$vols = Get-BitLockerVolume -ErrorAction SilentlyContinue;\
-if (-not $vols) { 'Aucun volume BitLocker detecte ou module non disponible.'; exit };\
-foreach ($v in $vols) {\
-  $mount = $v.MountPoint; $status = $v.VolumeStatus;\
-  $pct = $v.EncryptionPercentage; $prot = $v.ProtectionStatus;\
-  Write-Output \"Volume : $mount | Statut : $status | Chiffrement : $pct% | Protection : $prot\";\
-  foreach ($kp in $v.KeyProtector) {\
-    $type = $kp.KeyProtectorType;\
-    $rp = if ($kp.RecoveryPassword) { $kp.RecoveryPassword } else { '-' };\
-    Write-Output \"  Protecteur : $type | Cle recuperation : $rp\"\
-  }\
-}";
-            let out = Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", script])
-                .creation_flags(0x08000000)
-                .output_within(90)
-                .map(|o| crate::maintenance::commands::decode_output(&o.stdout).trim().to_string())
-                .unwrap_or_else(|e| format!("Erreur: {}", e));
-            Ok(out)
-        }
-        #[cfg(not(target_os = "windows"))]
-        { Ok("BitLocker non disponible hors Windows.".to_string()) }
-    }).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(|| crate::system::bitlocker::render_text(&crate::system::bitlocker::collect()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Données BitLocker structurées (volumes, clés, contrôle de validité).
+#[tauri::command]
+pub async fn get_bitlocker_details() -> Result<crate::system::bitlocker::BitlockerReport, String> {
+    tokio::task::spawn_blocking(crate::system::bitlocker::collect)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

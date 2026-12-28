@@ -71,6 +71,11 @@ pub struct ScanResult {
     pub office_product_key: String,
     pub office_name: String,
     pub bitlocker_volumes: Vec<BitlockerVolume>,
+    /// Vide si BitLocker a pu être lu ; sinon la raison de l'échec.
+    pub bitlocker_error: String,
+    /// Faux pour le scan rapide (BitLocker non interrogé) ou si la lecture a
+    /// échoué : dans ces cas une liste vide ne signifie PAS « non chiffré ».
+    pub bitlocker_checked: bool,
     pub motherboard: String,
     pub ram_detail: String,
     pub ram_slots: Vec<String>,
@@ -194,11 +199,9 @@ pub async fn run_total_scan(window: tauri::Window) -> Result<ScanResult, NiTriTe
     }
     if let Ok(Ok(Some(bat))) = tokio::task::spawn_blocking(get_battery_extended).await {
         result.battery_present = true;
+        // -1 = non mesurable (capacités ou cycles non communiqués par la batterie).
         result.battery_health = bat.health_percent;
-        // battery_cycles reste à -1 (« non mesuré ») : Win32_Battery n'expose pas
-        // le nombre de cycles de charge. On n'y mettait à tort l'autonomie estimée
-        // en minutes (métrique différente). Le vrai comptage de cycles est fourni
-        // par le rapport batterie détaillé (tableau `batteries`, champ cycle_count).
+        result.battery_cycles = bat.cycle_count;
     }
 
     // 2. Infos système (CPU, RAM, OS, uptime) (10→20%)
@@ -315,6 +318,8 @@ pub async fn run_total_scan(window: tauri::Window) -> Result<ScanResult, NiTriTe
     result.office_product_key = sup.office_product_key;
     result.office_name = sup.office_name;
     result.bitlocker_volumes = sup.bitlocker_volumes;
+    result.bitlocker_error = sup.bitlocker_error;
+    result.bitlocker_checked = sup.bitlocker_checked;
     result.motherboard = sup.motherboard;
     result.ram_detail = sup.ram_detail;
     result.ram_slots = sup.ram_slots;
@@ -380,11 +385,9 @@ pub async fn run_simple_scan(window: tauri::Window) -> Result<ScanResult, String
     emit_progress(&window, "Batterie & système...", 5);
     if let Ok(Ok(Some(bat))) = tokio::task::spawn_blocking(get_battery_extended).await {
         result.battery_present = true;
+        // -1 = non mesurable (capacités ou cycles non communiqués par la batterie).
         result.battery_health = bat.health_percent;
-        // battery_cycles reste à -1 (« non mesuré ») : Win32_Battery n'expose pas
-        // le nombre de cycles de charge. On n'y mettait à tort l'autonomie estimée
-        // en minutes (métrique différente). Le vrai comptage de cycles est fourni
-        // par le rapport batterie détaillé (tableau `batteries`, champ cycle_count).
+        result.battery_cycles = bat.cycle_count;
     }
 
     emit_progress(&window, "Informations système...", 15);

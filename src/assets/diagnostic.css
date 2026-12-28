@@ -704,3 +704,29 @@ code {
   overflow-y: auto;
   line-height: 1.5;
 }
+
+/* ── BitLocker : clés de récupération ─────────────────────────────────────── */
+.bitl-error {
+  display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 8px 12px;
+  border-radius: var(--radius-md); font-size: 12px; line-height: 1.5;
+  color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+}
+.bitl-key { display: flex; flex-direction: column; gap: 4px; padding: 8px; margin-top: 6px; border-radius: 4px; background: var(--bg-secondary); }
+.bitl-key-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-size: 12px; color: var(--text-secondary); }
+.bitl-key-row code { font-size: 11px; user-select: all; overflow-wrap: anywhere; color: var(--text-primary); }
+.bitl-key-row code.bitl-key-value { color: var(--warning); font-weight: 600; letter-spacing: .02em; }
+.bitl-key-bad { margin-top: 4px; font-size: 11px; line-height: 1.5; color: var(--danger); }
+
+/* ── Batterie : fiche détaillée ───────────────────────────────────────────── */
+.batt-verdict { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin-bottom: 14px; border-radius: var(--radius-md); border: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
+.batt-verdict strong { display: block; }
+.batt-verdict span { font-size: 12px; color: var(--text-secondary); }
+.batt-verdict.ok { border-color: var(--success); }
+.batt-verdict.warn { border-color: var(--warning); }
+.batt-verdict.bad { border-color: var(--danger); }
+.batt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.batt-tile { text-align: center; min-width: 0; }
+.batt-tile-val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.batt-tile-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.batt-section { margin: 14px 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }

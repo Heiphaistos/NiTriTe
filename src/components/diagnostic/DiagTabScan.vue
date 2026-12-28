@@ -17,13 +17,13 @@ import ScanHealthScore from "@/components/diagnostic/ScanHealthScore.vue";
 import ScanProgressBar from "@/components/diagnostic/ScanProgressBar.vue";
 import ScanChoiceCards from "@/components/diagnostic/ScanChoiceCards.vue";
 import ScanSectionHardware from "@/components/diagnostic/ScanSectionHardware.vue";
-import type { ScanResult } from "@/types/diagnostic";
+import type { ScanResult, BatteryDetailed } from "@/types/diagnostic";
+import {
+  isProtected as blProtected, protectionLabel as blProtectionLabel,
+  encryptionLabel as blEncryptionLabel, recoveryKeys as blKeys, emptyNote as blEmptyNote,
+} from "@/utils/bitlockerFormat";
 
-interface BatteryInfo {
-  name: string; status: string; estimated_charge_remaining: number; estimated_run_time: string;
-  design_capacity: number; full_charge_capacity: number; battery_health_percent: number;
-  chemistry: string; cycle_count: number;
-}
+type BatteryInfo = BatteryDetailed;
 interface WingetUpgrade { name: string; id: string; current_version: string; available_version: string; }
 
 const props = defineProps<{
@@ -454,34 +454,46 @@ async function runRepairCommand(type: "sfc" | "dism") {
           </div>
         </div>
 
-        <!-- BitLocker -->
+        <!-- BitLocker : toutes les clés de chaque volume, avec leur identifiant -->
+        <div v-if="scanResult.bitlocker_error" class="bitl-error">
+          <AlertTriangle :size="14" style="flex-shrink:0" />
+          <span><strong>BitLocker :</strong> {{ scanResult.bitlocker_error }}</span>
+        </div>
         <div v-if="scanResult.bitlocker_volumes?.length" style="margin-top:10px">
           <p style="font-size:12px;font-weight:600;margin-bottom:6px;color:var(--text-secondary)">BitLocker</p>
           <div v-for="(bv, i) in scanResult.bitlocker_volumes" :key="i"
             style="border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-              <component :is="bv.protection_status === 'On' || bv.protection_status === '1' ? Lock : LockOpen"
-                :size="14" :style="{ color: bv.protection_status === 'On' || bv.protection_status === '1' ? 'var(--success)' : 'var(--warning)' }" />
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+              <component :is="blProtected(bv) ? Lock : LockOpen"
+                :size="14" :style="{ color: blProtected(bv) ? 'var(--success)' : 'var(--warning)' }" />
               <strong>{{ bv.drive }}</strong>
-              <NBadge :variant="bv.protection_status === 'On' || bv.protection_status === '1' ? 'success' : 'warning'">
-                {{ bv.protection_status === 'On' || bv.protection_status === '1' ? 'Protégé' : 'Non protégé' }}
-              </NBadge>
-              <span v-if="bv.encryption_percent < 100 && bv.encryption_percent > 0" class="muted" style="font-size:11px">
-                {{ bv.encryption_percent }}% chiffré
-              </span>
+              <NBadge :variant="blProtected(bv) ? 'success' : 'warning'">{{ blProtectionLabel(bv) }}</NBadge>
+              <span class="muted" style="font-size:11px">{{ blEncryptionLabel(bv) }}</span>
+              <span v-if="bv.encryption_method" class="muted" style="font-size:11px">{{ bv.encryption_method }}</span>
               <div style="display:flex;gap:4px;flex-wrap:wrap">
                 <NBadge v-for="(p, pi) in bv.protectors" :key="pi" variant="neutral" style="font-size:10px">{{ p }}</NBadge>
               </div>
             </div>
-            <div v-if="bv.recovery_password" class="info-row" style="background:var(--bg-secondary);padding:6px 8px;border-radius:4px">
-              <span style="font-size:12px;color:var(--text-secondary)">Clé de récupération</span>
-              <code style="font-size:11px;color:var(--warning);word-break:break-all">{{ bv.recovery_password }}</code>
+            <div v-for="(k, ki) in blKeys(bv)" :key="ki" class="bitl-key">
+              <div class="bitl-key-row">
+                <span>Identifiant de la clé</span>
+                <code>{{ k.id || "inconnu" }}</code>
+              </div>
+              <div class="bitl-key-row">
+                <span>Clé de récupération</span>
+                <code class="bitl-key-value">{{ k.password }}</code>
+              </div>
+              <div v-if="!k.valid" class="bitl-key-bad">
+                Cette clé ne respecte pas le format BitLocker (48 chiffres en 8 blocs). Vérifiez-la avec « manage-bde -protectors -get {{ bv.drive }} ».
+              </div>
             </div>
-            <div v-else class="muted" style="font-size:11px">Aucune clé de récupération disponible</div>
+            <div v-if="!blKeys(bv).length" class="bitl-key-bad">
+              Volume chiffré SANS clé de récupération numérique : si BitLocker se verrouille, les données seront inaccessibles.
+            </div>
           </div>
         </div>
-        <div v-else class="muted" style="font-size:12px;margin-top:8px">
-          BitLocker non configuré (ou non détectable sans droits admin)
+        <div v-else-if="!scanResult.bitlocker_error" class="muted" style="font-size:12px;margin-top:8px">
+          {{ blEmptyNote("", scanResult.bitlocker_checked) }}
         </div>
       </div>
 
@@ -492,9 +504,10 @@ async function runRepairCommand(type: "sfc" | "dism") {
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
             <Battery :size="14" style="color:var(--accent)" />
             <strong>{{ b.name }}</strong>
-            <NBadge :variant="b.battery_health_percent > 80 ? 'success' : b.battery_health_percent > 50 ? 'warning' : 'danger'">
+            <NBadge v-if="b.battery_health_percent != null" :variant="b.battery_health_percent >= 80 ? 'success' : b.battery_health_percent >= 60 ? 'warning' : 'danger'">
               {{ b.battery_health_percent.toFixed(0) }}% santé
             </NBadge>
+            <NBadge v-else variant="neutral">santé non mesurable</NBadge>
             <NBadge :variant="b.status === 'Charging' || b.status === 'En charge' ? 'success' : 'info'">
               {{ b.status || "—" }}
             </NBadge>
@@ -505,11 +518,13 @@ async function runRepairCommand(type: "sfc" | "dism") {
                 {{ b.estimated_charge_remaining }}%
               </NBadge>
             </div>
+            <div class="info-row"><span>Diagnostic</span><span>{{ b.verdict }}</span></div>
             <div class="info-row"><span>Autonomie estimée</span><span>{{ b.estimated_run_time || "—" }}</span></div>
             <div class="info-row"><span>Cycles de charge</span>
-              <NBadge :variant="b.cycle_count > 500 ? 'danger' : b.cycle_count > 300 ? 'warning' : 'success'">
-                {{ b.cycle_count > 0 ? b.cycle_count : 'N/A' }}
+              <NBadge v-if="b.cycle_count != null" :variant="b.cycle_count > 500 ? 'danger' : b.cycle_count > 300 ? 'warning' : 'success'">
+                {{ b.cycle_count }}
               </NBadge>
+              <span v-else class="muted">non communiqué</span>
             </div>
             <div class="info-row"><span>Capacité de conception</span>
               <span>{{ b.design_capacity > 0 ? b.design_capacity + ' mWh' : 'N/A' }}</span>

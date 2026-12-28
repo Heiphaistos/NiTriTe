@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { invokeRaw as invoke } from "@/utils/invoke";
 import NButton from "@/components/ui/NButton.vue";
 import NSpinner from "@/components/ui/NSpinner.vue";
-import NProgress from "@/components/ui/NProgress.vue";
+import JobInline from "@/components/shared/JobInline.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import {
   HardDrive, Folder, FileText, RefreshCw, RotateCcw,
@@ -14,7 +14,10 @@ const notify = useNotificationStore();
 
 interface DiskInfo { letter: string; label: string; total_gb: number; free_gb: number; disk_type: string; file_system: string; }
 interface DiskEntry { name: string; path: string; size_bytes: number; modified: string; is_dir: boolean; }
-interface RecoverResult { success: boolean; restored_count: number; failed_count: number; message: string; }
+interface RecoverResult {
+  success: boolean; restored_count: number; failed_count: number; message: string;
+  cancelled: boolean; bytes_copied: number; bytes_unreadable: number; details: string[];
+}
 
 // ── Sélection disque ──────────────────────────────────────────
 const disks = ref<DiskInfo[]>([]);
@@ -81,12 +84,19 @@ function toggleAll() {
 }
 
 // ── Récupération ──────────────────────────────────────────────
-const restoreTarget = ref("D:\\Récupération");
+// Pas de destination pré-remplie : « D:\\Récupération » pouvait être le disque
+// que l'on est justement en train de récupérer.
+const restoreTarget = ref("");
 const safeMode = ref(true);
 const recovering = ref(false);
-const recoverProgress = ref(0);
-const recoverMsg = ref("");
 const recoverResult = ref<RecoverResult | null>(null);
+
+/** Destination sur le lecteur source : interdit en mode sécurisé. */
+const sameDriveAsSource = computed(() => {
+  const src = selectedDisk.value?.letter?.[0]?.toUpperCase();
+  const dst = /^[a-zA-Z]:/.test(restoreTarget.value.trim()) ? restoreTarget.value.trim()[0].toUpperCase() : "";
+  return !!src && src === dst;
+});
 
 async function pickTarget() {
   const { open } = await import("@tauri-apps/plugin-dialog");
@@ -95,29 +105,23 @@ async function pickTarget() {
 }
 
 async function startRecover() {
-  if (selectedItems.value.size === 0 || !restoreTarget.value) return;
+  if (selectedItems.value.size === 0 || !restoreTarget.value.trim() || recovering.value) return;
   recovering.value = true;
   recoverResult.value = null;
-  recoverProgress.value = 5;
-  recoverMsg.value = "Démarrage...";
-
-  const { listen } = await import("@tauri-apps/api/event");
-  const unlisten = await listen<{ percent: number; message: string }>("recover-disk-progress", ev => {
-    recoverProgress.value = ev.payload.percent;
-    recoverMsg.value = ev.payload.message;
-  });
+  // La progression (pourcentage, débit, temps restant, pause, arrêt) est
+  // affichée par l'opération suivie : voir JobInline plus bas.
   try {
     recoverResult.value = await invoke<RecoverResult>("recover_files_safe", {
       files: Array.from(selectedItems.value),
-      targetFolder: restoreTarget.value,
+      targetFolder: restoreTarget.value.trim(),
       safeMode: safeMode.value,
     });
-    if (recoverResult.value.success)
-      notify.success(`${recoverResult.value.restored_count} élément(s) récupéré(s)`, recoverResult.value.message);
-    else
-      notify.error("Récupération partielle", recoverResult.value.message);
+    const r = recoverResult.value;
+    if (r.cancelled) notify.warning("Récupération arrêtée", r.message);
+    else if (r.success && r.failed_count === 0) notify.success(`${r.restored_count} fichier(s) récupéré(s)`, r.message);
+    else if (r.success) notify.warning("Récupération partielle", r.message);
+    else notify.error("Récupération impossible", r.message);
   } catch (e: unknown) { notify.error("Erreur", String(e)); }
-  unlisten();
   recovering.value = false;
 }
 
@@ -139,9 +143,10 @@ onMounted(loadDisks);
     <div class="warn-banner">
       <AlertTriangle :size="14" />
       <span>
-        <strong>Disque défaillant ?</strong> Activez le <em>Mode Sécurisé</em> — 1 seule tentative, sans attente,
-        copie directe via .NET FileStream. Pour les pannes matérielles graves (cliquetis, moteur), arrêtez immédiatement
-        et utilisez <strong>ddrescue</strong> ou <strong>TestDisk</strong>.
+        <strong>Disque défaillant ?</strong> Gardez le <em>Mode Sécurisé</em> : les zones illisibles sont remplacées par des
+        zéros et comptées au lieu de faire échouer le fichier, et rien n'est écrit sur le disque lu. Récupérez toujours
+        vers un <strong>autre disque</strong>. En cas de panne mécanique (cliquetis, moteur), arrêtez immédiatement et
+        confiez le disque à un laboratoire.
       </span>
     </div>
 
@@ -195,10 +200,16 @@ onMounted(loadDisks);
           Mode Sécurisé (disque défaillant)
         </label>
         <div class="target-row">
-          <input v-model="restoreTarget" class="target-input" placeholder="Destination..." />
+          <input v-model="restoreTarget" class="target-input" placeholder="Dossier de destination sur un autre disque (ex. E:\Récupération)" />
           <NButton variant="ghost" size="sm" @click="pickTarget"><FolderOpen :size="13" /> Parcourir</NButton>
         </div>
       </div>
+
+      <p v-if="selectedItems.size > 0 && !restoreTarget.trim()" class="guard-note">Choisissez un dossier de destination pour lancer la récupération.</p>
+      <p v-else-if="sameDriveAsSource" class="guard-note" :class="{ blocking: safeMode }">
+        La destination est sur le lecteur {{ selectedDisk.letter }} que vous récupérez.
+        {{ safeMode ? "Interdit en mode sécurisé : choisissez un autre disque." : "Déconseillé : écrire sur le disque source peut écraser des données encore récupérables." }}
+      </p>
 
       <!-- Sélection & action -->
       <div class="batch-bar">
@@ -211,7 +222,7 @@ onMounted(loadDisks);
           v-if="selectedItems.size > 0"
           variant="primary" size="sm"
           :loading="recovering"
-          :disabled="!restoreTarget"
+          :disabled="!restoreTarget.trim() || (safeMode && sameDriveAsSource)"
           @click="startRecover"
         >
           <RotateCcw :size="12" /> Récupérer ({{ selectedItems.size }})
@@ -246,17 +257,25 @@ onMounted(loadDisks);
         </div>
       </div>
 
-      <!-- Progression -->
-      <div v-if="recovering || recoverProgress > 0" class="progress-section">
-        <div class="progress-header"><NSpinner v-if="recovering" :size="14" /><span>{{ recoverMsg }}</span></div>
-        <NProgress :value="recoverProgress" showLabel size="lg" color="accent" />
-      </div>
+      <!-- Progression : pourcentage réel, débit, temps restant, pause / reprise / arrêt -->
+      <JobInline kind="recovery" />
 
       <!-- Résultat -->
-      <div v-if="recoverResult" class="result-card" :class="recoverResult.success ? 'success' : 'error'">
-        <div>
-          <p class="result-title">{{ recoverResult.success ? `${recoverResult.restored_count} élément(s) récupéré(s)` : 'Récupération échouée' }}</p>
+      <div v-if="recoverResult" class="result-card" :class="recoverResult.success && recoverResult.failed_count === 0 ? 'success' : recoverResult.success || recoverResult.cancelled ? 'warn' : 'error'">
+        <div style="min-width:0">
+          <p class="result-title">
+            {{ recoverResult.cancelled ? 'Récupération arrêtée'
+              : recoverResult.success ? `${recoverResult.restored_count} fichier(s) récupéré(s)`
+              : 'Récupération impossible' }}
+          </p>
           <p class="result-msg">{{ recoverResult.message }}</p>
+          <p v-if="recoverResult.bytes_copied > 0" class="result-msg">
+            {{ formatSize(recoverResult.bytes_copied) }} lus sur le disque source<template v-if="recoverResult.bytes_unreadable > 0">, {{ formatSize(recoverResult.bytes_unreadable) }} illisibles</template>.
+          </p>
+          <details v-if="recoverResult.details.length" class="result-details">
+            <summary>{{ recoverResult.details.length }} fichier(s) en échec ou incomplet(s)</summary>
+            <ul><li v-for="(d, i) in recoverResult.details" :key="i">{{ d }}</li></ul>
+          </details>
         </div>
       </div>
     </template>
@@ -352,6 +371,13 @@ onMounted(loadDisks);
 .result-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: var(--radius-lg); border: 1px solid; }
 .result-card.success { background: var(--success-muted); border-color: var(--success); color: var(--success); }
 .result-card.error { background: var(--danger-muted); border-color: var(--danger); color: var(--danger); }
+.result-card.warn { background: color-mix(in srgb, var(--warning) 12%, transparent); border-color: var(--warning); color: var(--warning); }
+.result-details { margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
+.result-details summary { cursor: pointer; }
+.result-details ul { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow-y: auto; }
+.result-details li { overflow-wrap: anywhere; }
+.guard-note { margin: 0; font-size: 12px; color: var(--warning); }
+.guard-note.blocking { color: var(--danger); font-weight: 600; }
 .result-title { font-weight: 700; font-size: 13px; }
 .result-msg { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
 </style>

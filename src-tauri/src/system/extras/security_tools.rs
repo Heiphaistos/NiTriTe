@@ -137,20 +137,6 @@ pub async fn get_all_product_keys() -> Result<Vec<ProductKey>, String> {
 
 fn get_all_product_keys_blocking() -> Result<Vec<ProductKey>, String> {
     let script = r#"
-function Decode-DigitalProductId($dpid) {
-    if (-not $dpid -or $dpid.Length -lt 67) { return $null }
-    $kOff = 52
-    $isW8 = ([int]($dpid[$kOff+14]) / 6) -band 1
-    $dpid[$kOff+14] = ($dpid[$kOff+14] -band 0xF7) -bor (($isW8 -band 2) * 4)
-    $ch = 'BCDFGHJKMPQRTVWXY2346789'; $ko = ''
-    for ($i = 24; $i -ge 0; $i--) {
-        $cu = 0
-        for ($j = 14; $j -ge 0; $j--) { $cu = $cu*256+$dpid[$kOff+$j]; $dpid[$kOff+$j]=[int]($cu/24); $cu=$cu%24 }
-        $ko = $ch[$cu] + $ko
-    }
-    $k = ''; for ($i=0;$i-lt 25;$i++){if($i-gt 0-and $i%5-eq 0){$k+='-'};$k+=$ko[$i]}
-    return $k
-}
 $keys = @()
 # Methode 1 : Cle OEM/BIOS
 try {
@@ -160,39 +146,11 @@ try {
         $keys += [PSCustomObject]@{ product="$pn (OEM/BIOS)"; key=$sls.OA3xOriginalProductKey; type='Windows' }
     }
 } catch {}
-# Methode 2 : Windows via DigitalProductId
-try {
-    $reg = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-    $dpid = (Get-ItemProperty $reg -ErrorAction Stop).DigitalProductId
-    $k = Decode-DigitalProductId $dpid
-    if ($k -and $k -notmatch '^[B]+$' -and -not ($keys | Where-Object { $_.type -eq 'Windows' })) {
-        $pn = (Get-ItemProperty $reg).ProductName
-        $keys += [PSCustomObject]@{ product=$pn; key=$k; type='Windows' }
-    }
-} catch {}
 # Methode 3 : Cle partielle via SLMgr
 try {
     $pkr = (Get-WmiObject -Query 'SELECT PartialProductKey,Name FROM SoftwareLicensingProduct WHERE PartialProductKey IS NOT NULL AND ApplicationId="55c92734-d682-4d71-983e-d6ec3f16059f"' -ErrorAction SilentlyContinue) | Where-Object { $_.Name -match 'Windows' } | Select-Object -First 1
     if ($pkr -and $pkr.PartialProductKey -and -not ($keys | Where-Object { $_.type -eq 'Windows' })) {
         $keys += [PSCustomObject]@{ product=$pkr.Name; key="XXXXX-XXXXX-XXXXX-XXXXX-$($pkr.PartialProductKey)"; type='Windows' }
-    }
-} catch {}
-# Office : DigitalProductId dans Registration
-try {
-    $ofPaths = @('HKLM:\SOFTWARE\Microsoft\Office','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Office')
-    foreach ($op in $ofPaths) {
-        if (-not (Test-Path $op)) { continue }
-        Get-ChildItem $op -ErrorAction SilentlyContinue | ForEach-Object {
-            $rp = "$($_.PSPath)\Registration"
-            if (-not (Test-Path $rp)) { return }
-            Get-ChildItem $rp -ErrorAction SilentlyContinue | ForEach-Object {
-                $rd = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
-                if ($rd.ProductName -and $rd.DigitalProductId) {
-                    $k2 = Decode-DigitalProductId $rd.DigitalProductId
-                    if ($k2) { $keys += [PSCustomObject]@{ product=$rd.ProductName; key=$k2; type='Office' } }
-                }
-            }
-        }
     }
 } catch {}
 # Office M365
@@ -222,11 +180,34 @@ try {
     let out = ps(script)?;
     if out.is_empty() { return Ok(vec![]); }
     let arr: Vec<serde_json::Value> = parse_json_arr(&out);
-    Ok(arr.iter().map(|v| ProductKey {
+    let mut keys: Vec<ProductKey> = arr.iter().map(|v| ProductKey {
         product:  v["product"].as_str().unwrap_or("").to_string(),
         key:      v["key"].as_str().unwrap_or("").to_string(),
         key_type: v["type"].as_str().unwrap_or("Software").to_string(),
-    }).filter(|k| !k.product.is_empty() && !k.key.is_empty()).collect())
+    }).filter(|k| !k.product.is_empty() && !k.key.is_empty()).collect();
+    add_registry_keys(&mut keys);
+    Ok(keys)
+}
+
+/// Ajoute les clés décodées du registre (Windows, Office 2010 et antérieurs).
+/// Le décodage se fait en Rust : celui du script ignorait le format Windows 8+
+/// et appliquait à Office 2013+ une position de clé qui n'existe plus.
+fn add_registry_keys(keys: &mut Vec<ProductKey>) {
+    use crate::system::product_key::{describe_registry_key, office_registry_keys, windows_registry_key, RegistryKey};
+    let reg = windows_registry_key();
+    if reg != RegistryKey::Absent {
+        let label = match &reg {
+            RegistryKey::Generic { .. } => "Windows — clé du registre (générique)",
+            _ => "Windows — clé du registre",
+        };
+        let text = describe_registry_key(reg);
+        if !keys.iter().any(|k| k.key == text) {
+            keys.insert(0, ProductKey { product: label.to_string(), key: text, key_type: "Windows".to_string() });
+        }
+    }
+    for k in office_registry_keys() {
+        keys.push(ProductKey { product: k.product, key: k.key, key_type: "Office".to_string() });
+    }
 }
 
 // ─── Problem Devices (driver errors) ─────────────────────────────────────────
@@ -268,7 +249,7 @@ Get-WmiObject Win32_PnPEntity -ErrorAction SilentlyContinue |
         $desc = if ($errDesc.ContainsKey($code)) { $errDesc[$code] } else { "Erreur code $code" }
         [PSCustomObject]@{
             name=$_.Name; device_id=$_.DeviceID; error_code=$code;
-            error_description=$desc; class=($_.PNPClass ?? ''); status=($_.Status ?? '')
+            error_description=$desc; class=[string]$_.PNPClass; status=[string]$_.Status
         }
     } | ConvertTo-Json -Compress"#;
     let out = ps(script)?;

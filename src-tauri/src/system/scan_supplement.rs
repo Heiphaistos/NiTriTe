@@ -11,9 +11,33 @@ use std::os::windows::process::CommandExt;
 pub struct BitlockerVolume {
     pub drive: String,
     pub protection_status: String,
-    pub encryption_percent: u32,
+    /// `None` si la valeur n'a pas pu être lue (jamais 0 par défaut).
+    pub encryption_percent: Option<u32>,
+    /// Première clé de récupération (conservé pour les anciens exports).
     pub recovery_password: String,
     pub protectors: Vec<String>,
+    /// État du volume : `FullyEncrypted`, `EncryptionInProgress`…
+    pub volume_status: String,
+    pub lock_status: String,
+    pub encryption_method: String,
+    /// Toutes les clés de récupération du volume, avec identifiant et contrôle.
+    pub recovery_keys: Vec<crate::system::bitlocker::RecoveryKey>,
+}
+
+impl From<crate::system::bitlocker::BitlockerVolumeInfo> for BitlockerVolume {
+    fn from(v: crate::system::bitlocker::BitlockerVolumeInfo) -> Self {
+        BitlockerVolume {
+            drive: v.mount,
+            protection_status: v.protection_status,
+            encryption_percent: v.encryption_percent,
+            recovery_password: v.recovery_keys.first().map(|k| k.password.clone()).unwrap_or_default(),
+            protectors: v.protectors,
+            volume_status: v.volume_status,
+            lock_status: v.lock_status,
+            encryption_method: v.encryption_method,
+            recovery_keys: v.recovery_keys,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -34,6 +58,10 @@ pub struct ScanSupplement {
     pub office_product_key: String,
     pub office_name: String,
     pub bitlocker_volumes: Vec<BitlockerVolume>,
+    /// Vide si BitLocker a pu être lu ; sinon la raison (à afficher telle quelle).
+    pub bitlocker_error: String,
+    /// BitLocker a réellement été interrogé et a répondu.
+    pub bitlocker_checked: bool,
     pub motherboard: String,
     pub ram_detail: String,
     pub ram_slots: Vec<String>,
@@ -50,6 +78,31 @@ pub struct ScanSupplement {
 // ============================================================================
 
 pub fn collect_scan_supplement() -> ScanSupplement {
+    let mut sup = collect_scan_supplement_script();
+    apply_keys_and_bitlocker(&mut sup);
+    sup
+}
+
+/// BitLocker et clés produit : lus hors du script PowerShell, pour qu'un
+/// échec de celui-ci ne fasse jamais disparaître une clé de récupération.
+fn apply_keys_and_bitlocker(sup: &mut ScanSupplement) {
+    // BitLocker : module dédié (toutes les clés, identifiants, contrôle).
+    let bl = crate::system::bitlocker::collect();
+    sup.bitlocker_error = bl.error.clone();
+    sup.bitlocker_checked = bl.read_ok;
+    sup.bitlocker_volumes = bl.volumes.into_iter()
+        .filter(crate::system::bitlocker::is_encrypted)
+        .map(BitlockerVolume::from)
+        .collect();
+
+    // Clé Windows : clé OEM du firmware si présente (lue par le script),
+    // sinon clé du registre décodée avec sa nature. Clé Office : clé complète
+    // si le registre la contient, sinon les 5 derniers caractères du script.
+    sup.windows_product_key = crate::system::product_key::windows_key_display(&sup.windows_product_key);
+    sup.office_product_key = crate::system::product_key::office_key_display(&sup.office_product_key);
+}
+
+fn collect_scan_supplement_script() -> ScanSupplement {
     let ps = r#"
 $out = @{}
 
@@ -59,53 +112,13 @@ function Get-WinKey {
         $sls = Get-WmiObject -Class SoftwareLicensingService -ErrorAction SilentlyContinue
         if ($sls -and $sls.OA3xOriginalProductKey) { return $sls.OA3xOriginalProductKey }
     } catch {}
-    try {
-        $raw = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue).DigitalProductId
-        if ($null -eq $raw -or $raw.Length -lt 67) { return "" }
-        $offset = 52
-        $isWin8 = [int][math]::Floor($raw[66] / 6) -band 1
-        $raw[66] = ($raw[66] -band 0xF7) -bor (($isWin8 -band 2) * 4)
-        $maps = "BCDFGHJKMPQRTVWXY2346789"; $result = ""; $n = 0
-        for ($i = 24; $i -ge 0; $i--) {
-            $n = 0
-            for ($j = 14; $j -ge 0; $j--) {
-                $n = ($n * 256) -bxor [int]$raw[$j + $offset]
-                $raw[$j + $offset] = [int][math]::Floor($n / 24); $n = $n % 24
-            }
-            $result = $maps[$n] + $result
-            if ($i % 5 -eq 0 -and $i -ne 0) { $result = "-" + $result }
-        }
-        return $result
-    } catch { return "" }
+    return ""
 }
 $out.WinKey = Get-WinKey
 
 # === Clé Office ===
 function Get-OfficeKey {
-    $maps = "BCDFGHJKMPQRTVWXY2346789"
     $isCTR = Test-Path 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue
-    $bases = @('HKLM:\SOFTWARE\Microsoft\Office\16.0\Registration','HKLM:\SOFTWARE\Microsoft\Office\15.0\Registration','HKLM:\SOFTWARE\Microsoft\Office\14.0\Registration','HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\16.0\Registration','HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\15.0\Registration','HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\14.0\Registration')
-    foreach ($b in $bases) {
-        if (-not (Test-Path $b -ErrorAction SilentlyContinue)) { continue }
-        foreach ($sk in (Get-ChildItem $b -ErrorAction SilentlyContinue)) {
-            try {
-                $raw = (Get-ItemProperty $sk.PSPath -ErrorAction SilentlyContinue).DigitalProductId
-                if ($null -eq $raw -or $raw.Length -lt 67) { continue }
-                $rc = [byte[]]$raw.Clone()
-                $offset = 52; $result = ""
-                for ($i = 24; $i -ge 0; $i--) {
-                    $n = 0
-                    for ($j = 14; $j -ge 0; $j--) {
-                        $n = ($n * 256) -bxor [int]$rc[$j + $offset]
-                        $rc[$j + $offset] = [int][math]::Floor($n / 24); $n = $n % 24
-                    }
-                    $result = $maps[$n] + $result
-                    if ($i % 5 -eq 0 -and $i -ne 0) { $result = "-" + $result }
-                }
-                if ($result -match '^[BCDFGHJKMPQRTVWXY2346789]{5}-[BCDFGHJKMPQRTVWXY2346789]{5}-[BCDFGHJKMPQRTVWXY2346789]{5}-[BCDFGHJKMPQRTVWXY2346789]{5}-[BCDFGHJKMPQRTVWXY2346789]{5}$') { return $result }
-            } catch {}
-        }
-    }
     try {
         $lp = Get-WmiObject -Query "SELECT Name,PartialProductKey FROM SoftwareLicensingProduct WHERE PartialProductKey IS NOT NULL AND (Name LIKE '%Office%' OR Name LIKE '%Microsoft 365%')" -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($lp -and $lp.PartialProductKey) {
@@ -123,21 +136,6 @@ try {
     $offProd = Get-WmiObject -Query "SELECT Name,PartialProductKey FROM SoftwareLicensingProduct WHERE PartialProductKey IS NOT NULL AND (Name LIKE '*Office*' OR Name LIKE '*Microsoft 365*')" -ErrorAction SilentlyContinue | Select-Object -First 1
     $out.OfficeName = if ($offProd) { [string]$offProd.Name } else { "" }
 } catch { $out.OfficeName = "" }
-
-# === BitLocker ===
-try {
-    $vols = Get-BitLockerVolume -ErrorAction SilentlyContinue
-    $out.BitLocker = @($vols | ForEach-Object {
-        $rk = $_.KeyProtector | Where-Object { $_.KeyProtectorType -eq 'RecoveryPassword' } | Select-Object -First 1
-        @{
-            drive  = [string]$_.MountPoint
-            status = [string]$_.ProtectionStatus
-            pct    = [int]$_.EncryptionPercentage
-            rk     = if ($rk -and $rk.RecoveryPassword) { [string]$rk.RecoveryPassword } else { "" }
-            proto  = @($_.KeyProtector | Select-Object -ExpandProperty KeyProtectorType | ForEach-Object { [string]$_ })
-        }
-    })
-} catch { $out.BitLocker = @() }
 
 # === Carte mère ===
 try {
@@ -236,18 +234,6 @@ $out | ConvertTo-Json -Depth 4 -Compress
                 Err(_) => return ScanSupplement::default(),
             };
 
-            let bitlocker = v["BitLocker"].as_array().map(|arr| {
-                arr.iter().map(|b| BitlockerVolume {
-                    drive: b["drive"].as_str().unwrap_or("").to_string(),
-                    protection_status: b["status"].as_str().unwrap_or("").to_string(),
-                    encryption_percent: b["pct"].as_u64().unwrap_or(0) as u32,
-                    recovery_password: b["rk"].as_str().unwrap_or("").to_string(),
-                    protectors: b["proto"].as_array().map(|p| {
-                        p.iter().filter_map(|s| s.as_str().map(|x| x.to_string())).collect()
-                    }).unwrap_or_default(),
-                }).collect()
-            }).unwrap_or_default();
-
             let storage_items = v["Storage"].as_array().map(|arr| {
                 arr.iter().map(|s| StorageItem {
                     model: s["model"].as_str().unwrap_or("").to_string(),
@@ -266,10 +252,12 @@ $out | ConvertTo-Json -Depth 4 -Compress
             }).unwrap_or_default();
 
             return ScanSupplement {
-                windows_product_key: v["WinKey"].as_str().unwrap_or("").to_string(),
+                windows_product_key: v["WinKey"].as_str().unwrap_or("").trim().to_string(),
                 office_product_key: v["OfficeKey"].as_str().unwrap_or("").to_string(),
                 office_name: v["OfficeName"].as_str().unwrap_or("").to_string(),
-                bitlocker_volumes: bitlocker,
+                bitlocker_volumes: Vec::new(),
+                bitlocker_error: String::new(),
+                bitlocker_checked: false,
                 motherboard: v["Mobo"].as_str().unwrap_or("").to_string(),
                 ram_detail: v["RAM"].as_str().unwrap_or("").to_string(),
                 ram_slots,
