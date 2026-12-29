@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: "DataRecoveryPage" });
 import { ref, computed, onMounted } from "vue";
+import { useRoute } from "vue-router";
 import { invoke, invokeRaw, isTauriContext } from "@/utils/invoke";
 import { formatWmiDateTime } from "@/utils/wmiDate";
 import NButton from "@/components/ui/NButton.vue";
@@ -77,7 +78,10 @@ interface BatchRestoreResult {
 }
 
 type Tab = "shadow" | "recycle" | "undelete" | "mft" | "backup" | "disk" | "image" | "rapport";
-const activeTab = ref<Tab>("shadow");
+const TABS: Tab[] = ["shadow", "recycle", "undelete", "mft", "backup", "disk", "image", "rapport"];
+const requestedTab = useRoute().query.tab;
+// Lien direct depuis la recherche (?tab=…) ; sinon on ouvre sur les fichiers supprimés.
+const activeTab = ref<Tab>(typeof requestedTab === "string" && (TABS as string[]).includes(requestedTab) ? (requestedTab as Tab) : "undelete");
 
 // ── Image disque / Deep scan / Rapport ────────────────────────────────────────
 interface DeepMftFile { name: string; path: string; size_bytes: number; modified: string; extension: string; is_deleted: boolean; source: string; }
@@ -387,46 +391,48 @@ onMounted(async () => {
       </div>
       <div class="hero-text">
         <h1 class="hero-title">Récupération de Données</h1>
-        <p class="hero-desc">Restaurez vos fichiers depuis les Shadow Copies, la Corbeille, le journal NTFS ou un disque</p>
+        <p class="hero-desc">Fichiers supprimés, versions précédentes, disque abîmé, sauvegarde des profils</p>
       </div>
     </div>
 
     <!-- Carte "Comment ça marche" -->
     <div class="how-card">
-      <div class="how-title"><Lightbulb :size="14" /> Comment ça marche — 5 méthodes de récupération</div>
+      <div class="how-title"><Lightbulb :size="14" /> Par où commencer</div>
       <div class="how-grid">
-        <div class="how-item"><span class="how-num">1</span><div><strong>Shadow Copy</strong> — Points de restauration VSS de Windows (le plus fiable)</div></div>
-        <div class="how-item"><span class="how-num">2</span><div><strong>Corbeille</strong> — Fichiers récemment supprimés mais non vidés</div></div>
-        <div class="how-item"><span class="how-num">3</span><div><strong>Journal NTFS</strong> — USN Journal : suppressions récentes sur volumes NTFS</div></div>
-        <div class="how-item"><span class="how-num">4</span><div><strong>Sauvegarde Profil</strong> — Copie des dossiers personnels de chaque compte Windows</div></div>
-        <div class="how-item"><span class="how-num">5</span><div><strong>Récupération Disque</strong> — Copie depuis un disque abîmé, les zones illisibles sont sautées et comptées</div></div>
+        <div class="how-item"><span class="how-num">1</span><div><strong>Fichier effacé par erreur</strong> — « Corbeille » d'abord, sinon « Fichiers supprimés » (lecture directe du disque)</div></div>
+        <div class="how-item"><span class="how-num">2</span><div><strong>Fichier écrasé ou modifié</strong> — « Versions précédentes » (points de restauration de Windows)</div></div>
+        <div class="how-item"><span class="how-num">3</span><div><strong>Disque qui se lit mal</strong> — « Disque abîmé » : copier les fichiers, ou faire une image complète avant qu'il ne lâche</div></div>
+        <div class="how-item"><span class="how-num">4</span><div><strong>Avant une réinstallation</strong> — « Sauvegarde Profil » : dossiers personnels de chaque compte</div></div>
+        <div class="how-item"><span class="how-num">5</span><div><strong>Règle d'or</strong> — ne rien écrire sur le disque à récupérer : toujours enregistrer sur un autre disque</div></div>
       </div>
     </div>
 
     <!-- Onglets améliorés -->
     <div class="tabs">
-      <button class="tab-btn" :class="{ active: activeTab === 'shadow' }" @click="activeTab = 'shadow'; loadShadows()">
-        <Clock :size="14" /> Points de Restauration
-        <span v-if="shadows.length > 0" class="tab-badge">{{ shadows.length }}</span>
+      <button class="tab-btn" :class="{ active: activeTab === 'undelete' }" title="Fichiers effacés définitivement (corbeille vidée, Maj+Suppr)" @click="activeTab = 'undelete'">
+        <Search :size="14" /> Fichiers supprimés
       </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'recycle' }" @click="activeTab = 'recycle'; loadRecycleBin()">
+      <button class="tab-btn" :class="{ active: activeTab === 'recycle' }" title="Fichiers encore dans la corbeille" @click="activeTab = 'recycle'; loadRecycleBin()">
         <Trash2 :size="14" /> Corbeille
         <span v-if="recycleFiles.length > 0" class="tab-badge tab-badge-warn">{{ recycleFiles.length }}</span>
       </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'undelete' }" @click="activeTab = 'undelete'">
-        <Search :size="14" /> Fichiers supprimés
+      <button class="tab-btn" :class="{ active: activeTab === 'shadow' }" title="Retrouver une version antérieure d'un fichier ou d'un dossier" @click="activeTab = 'shadow'; loadShadows()">
+        <Clock :size="14" /> Versions précédentes
+        <span v-if="shadows.length > 0" class="tab-badge">{{ shadows.length }}</span>
       </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'mft' }" @click="activeTab = 'mft'">
-        <Search :size="14" /> Journal NTFS
+      <button class="tab-btn" :class="{ active: activeTab === 'mft' }" title="Historique des suppressions tenu par Windows" @click="activeTab = 'mft'">
+        <FileText :size="14" /> Journal des suppressions
       </button>
+      <span class="tab-sep" aria-hidden="true"></span>
+      <button class="tab-btn" :class="{ active: activeTab === 'disk' }" title="Copier les fichiers d'un disque qui se lit mal" @click="activeTab = 'disk'">
+        <HardDrive :size="14" /> Disque abîmé : fichiers
+      </button>
+      <button class="tab-btn" :class="{ active: activeTab === 'image' }" title="Image complète d'un disque en fin de vie, avec reprise" @click="activeTab = 'image'">
+        <Database :size="14" /> Disque abîmé : image
+      </button>
+      <span class="tab-sep" aria-hidden="true"></span>
       <button class="tab-btn" :class="{ active: activeTab === 'backup' }" @click="activeTab = 'backup'">
         <Save :size="14" /> Sauvegarde Profil
-      </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'disk' }" @click="activeTab = 'disk'">
-        <HardDrive :size="14" /> Récupération Disque
-      </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'image' }" @click="activeTab = 'image'">
-        <Database :size="14" /> Image Disque
       </button>
       <button class="tab-btn" :class="{ active: activeTab === 'rapport' }" @click="activeTab = 'rapport'">
         <FileText :size="14" /> Rapport

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: "ClonePage" });
 import { ref, computed, onMounted, watch } from "vue";
+import { useRoute } from "vue-router";
 import { invoke, invokeRaw } from "@/utils/invoke";
 import NButton from "@/components/ui/NButton.vue";
 import JobInline from "@/components/shared/JobInline.vue";
@@ -27,7 +28,8 @@ interface DiskInfo {
 interface CloneResult { success: boolean; method: string; message: string; duration_secs: number; cancelled: boolean; }
 
 type Tab = "disk" | "image" | "robocopy" | "partitions";
-const activeTab = ref<Tab>("disk");
+const requestedTab = useRoute().query.tab;
+const activeTab = ref<Tab>(typeof requestedTab === "string" && ["disk", "image", "robocopy", "partitions"].includes(requestedTab) ? (requestedTab as Tab) : "disk");
 const disks = ref<DiskInfo[]>([]);
 const loadingDisks = ref(false);
 const sourceDrive = ref("");

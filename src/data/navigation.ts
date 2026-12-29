@@ -63,13 +63,13 @@ export const navigationSections: NavSection[] = [
   {
     title: "Stockage & Données",
     items: [
+      { id: "data-recovery",    label: "Récupération Données", icon: "database",    route: "/data-recovery" },
+      { id: "clone",            label: "Clonage Système",      icon: "copy",        route: "/clone" },
+      { id: "backup",           label: "Sauvegarde",           icon: "save",        route: "/backup" },
       { id: "disk-visualizer",  label: "Visualiseur Disque",   icon: "pie-chart",   route: "/disk-visualizer" },
       { id: "big-files",        label: "Gros Fichiers",        icon: "file-search", route: "/big-files" },
       { id: "duplicate-finder", label: "Doublons",             icon: "files",       route: "/duplicate-finder" },
       { id: "hash-checker",     label: "Hash Checker",         icon: "hash",        route: "/hash-checker" },
-      { id: "backup",           label: "Sauvegarde",           icon: "save",        route: "/backup" },
-      { id: "data-recovery",    label: "Récupération Données", icon: "database",    route: "/data-recovery" },
-      { id: "clone",            label: "Clonage Système",      icon: "copy",        route: "/clone" },
     ],
   },
   {

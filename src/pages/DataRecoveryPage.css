@@ -35,7 +35,8 @@
 .how-num { min-width:22px; height:22px; border-radius:50%; background:var(--accent-muted); color:var(--accent-primary); font-weight:700; font-size:11px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
 
 /* Tabs */
-.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.tab-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
 .tab-btn {
   display: flex; align-items: center; gap: 7px; padding: 9px 14px;
   border-radius: var(--radius-md); border: 1.5px solid var(--border);

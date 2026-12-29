@@ -583,6 +583,41 @@ const SEARCH_INDEX: SearchEntry[] = [
 
   // ─── AVANCÉ ──────────────────────────────────────────────────────────────────
   {
+    id: "clone-disk",
+    label: "Cloner un disque vers un autre (SSD, HDD, boîtier USB)",
+    description: "Toutes les partitions, vers un disque plus grand ou plus petit, démarrable",
+    route: "/clone", query: { tab: "disk" }, section: "Stockage & Données", type: "feature",
+    keywords: ["clone", "cloner", "clonage", "ssd", "hdd", "migration", "disque", "partition", "efi", "mbr", "boitier", "usb", "externe", "remplacer"],
+  },
+  {
+    id: "recovery-undelete",
+    label: "Récupérer des fichiers supprimés",
+    description: "Corbeille vidée, Maj+Suppr : lecture directe de la table des fichiers",
+    route: "/data-recovery", query: { tab: "undelete" }, section: "Stockage & Données", type: "feature",
+    keywords: ["supprime", "supprimes", "efface", "effaces", "perdu", "recuperer", "undelete", "mft", "photo", "document", "corbeille videe"],
+  },
+  {
+    id: "recovery-image",
+    label: "Image d'un disque abîmé (avec reprise)",
+    description: "Sauve d'abord ce qui se lit bien, puis gratte les zones difficiles ; carte au format ddrescue",
+    route: "/data-recovery", query: { tab: "image" }, section: "Stockage & Données", type: "feature",
+    keywords: ["image", "disque", "mourant", "abime", "hs", "secteurs", "defectueux", "ddrescue", "sauver", "panne", "claque"],
+  },
+  {
+    id: "disk-health",
+    label: "Santé des disques (SMART) et disques contrefaits",
+    description: "Tous les attributs SMART, NVMe, boîtiers USB, indice de confiance, test de capacité réelle",
+    route: "/diagnostic", query: { tab: "disks" }, section: "Diagnostic", type: "feature",
+    keywords: ["smart", "sante", "disque", "crystaldisk", "usure", "secteurs", "nvme", "contrefacon", "faux", "capacite", "validrive", "authentique", "fiabilite"],
+  },
+  {
+    id: "battery-test",
+    label: "Test de décharge de la batterie",
+    description: "Mesure réelle de l'autonomie et de la capacité, avec courbe et export",
+    route: "/diagnostic", query: { tab: "battery" }, section: "Diagnostic", type: "feature",
+    keywords: ["batterie", "autonomie", "decharge", "usure", "capacite", "test", "portable"],
+  },
+  {
     id: "clone",
     label: "Clonage Système",
     description: "Cloner un disque, créer une image système",
