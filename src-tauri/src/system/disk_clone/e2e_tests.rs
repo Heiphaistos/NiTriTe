@@ -213,11 +213,10 @@ fn e2e_snapshot_of_the_running_system_is_readable_block_by_block() {
 #[ignore = "crée et efface un disque virtuel : Windows administrateur uniquement (CI)"]
 fn e2e_undelete_finds_and_recovers_really_deleted_files() {
     use crate::system::undelete::{self, Chance};
-    // Un disque virtuel se comporte comme un SSD : à la suppression, Windows lui
-    // demande d'effacer les blocs (TRIM) et le contenu relu n'est plus que des
-    // zéros — c'est ce qu'a montré le premier passage de cet essai, et c'est le
-    // cas « vide » que NiTriTe signale. Pour vérifier la récupération du contenu
-    // lui-même, on se place dans le cas d'un disque dur : TRIM coupé le temps de l'essai.
+    // Un disque virtuel accepte l'effacement des blocs à la suppression (TRIM),
+    // comme un SSD : le contenu relu serait alors vide, cas que NiTriTe signale.
+    // Pour vérifier la récupération du contenu lui-même, on se place dans le cas
+    // d'un disque dur : TRIM coupé le temps de l'essai.
     struct TrimOff;
     impl Drop for TrimOff {
         fn drop(&mut self) {
@@ -241,8 +240,14 @@ fn e2e_undelete_finds_and_recovers_really_deleted_files() {
     std::fs::create_dir_all(root.join("Photos").join("Vacances")).unwrap();
     let mut photo = pattern(700_000, 4);
     photo[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
-    std::fs::write(root.join("Photos").join("Vacances").join("plage été.jpg"), &photo).unwrap();
-    std::fs::write(root.join("petit mot.txt"), b"rendez-vous mardi").unwrap();
+    // Écriture forcée sur le disque : un fichier supprimé avant que Windows
+    // ne l'ait réellement écrit n'a jamais existé sur le disque.
+    for (path, data) in [(root.join("Photos").join("Vacances").join("plage été.jpg"), &photo[..]), (root.join("petit mot.txt"), &b"rendez-vous mardi"[..])] {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&path).unwrap();
+        f.write_all(data).unwrap();
+        f.sync_all().unwrap();
+    }
     std::fs::write(root.join("a garder.txt"), b"toujours la").unwrap();
     // Suppression définitive (pas de corbeille), puis fermeture propre du volume.
     std::fs::remove_file(root.join("Photos").join("Vacances").join("plage été.jpg")).unwrap();
