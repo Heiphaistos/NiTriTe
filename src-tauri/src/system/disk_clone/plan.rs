@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 pub const MIB: u64 = 1024 * 1024;
 pub const GIB: u64 = 1024 * MIB;
 /// Place réservée aux tables de partitions et à l'alignement.
-const OVERHEAD: u64 = 2 * MIB;
+pub const OVERHEAD: u64 = 4 * MIB;
+/// Windows ne sait pas formater en FAT32 au-delà de 32 Gio.
+const FAT32_FORMAT_LIMIT: u64 = 32 * GIB;
 const MBR_LIMIT: u64 = 2 * 1024 * GIB;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,15 +116,23 @@ fn round_down_mib(v: u64) -> u64 {
 }
 
 fn resizable(p: &SrcPart) -> bool {
-    p.kind == PartKind::Basic && matches!(p.fs.as_str(), "NTFS" | "FAT32" | "exFAT")
+    p.kind == PartKind::Basic
+        && match p.fs.as_str() {
+            "NTFS" | "exFAT" => true,
+            // Réduire = reformater : impossible en FAT32 au-delà de 32 Gio.
+            "FAT32" => round_up_mib(p.size) <= FAT32_FORMAT_LIMIT,
+            _ => false,
+        }
 }
 
-/// Taille minimale d'une partition réduite : contenu + 10 % (au moins 1 Gio),
-/// sans jamais dépasser sa taille d'origine.
+/// Taille minimale d'une partition réduite : contenu + 10 % (au moins 1 Gio,
+/// ou 1/16 de la partition si elle fait moins de 16 Gio), sans jamais dépasser
+/// sa taille d'origine.
 pub fn min_size(p: &SrcPart) -> Option<u64> {
     let used = p.used?;
     let floor = if p.fs == "NTFS" { 64 * MIB } else { 34 * MIB };
-    Some(round_up_mib(used + (used / 10).max(GIB)).max(floor).min(round_up_mib(p.size)))
+    let margin = (used / 10).max(if p.size >= 16 * GIB { GIB } else { p.size / 16 });
+    Some(round_up_mib(used + margin).max(floor).min(round_up_mib(p.size)))
 }
 
 fn gb(v: u64) -> String {
@@ -228,6 +238,12 @@ pub fn plan(src: &SrcDisk, target_size: u64, target_sector_size: u32) -> Result<
             _ if p.fs == "NTFS" => CopyMethod::UsedClusters,
             _ => CopyMethod::Raw,
         };
+        if method == CopyMethod::Files && p.fs == "FAT32" && *size > FAT32_FORMAT_LIMIT {
+            return Err(format!("La partition {} est en FAT32 de plus de 32 Go et devrait être reformatée, ce que Windows ne sait pas faire. Utilisez une cible avec la même taille de secteur.", p.number));
+        }
+        if method == CopyMethod::Raw && !same_sectors {
+            return Err(format!("La partition {} ne peut être recopiée qu'à l'identique, ce qui exige deux disques de même taille de secteur.", p.number));
+        }
         if method == CopyMethod::Files && p.fs.is_empty() {
             return Err(format!("La partition {} n'a pas de système de fichiers reconnu : elle ne peut être recopiée qu'à l'identique, et la cible ne le permet pas.", p.number));
         }

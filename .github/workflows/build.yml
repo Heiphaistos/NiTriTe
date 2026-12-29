@@ -74,6 +74,11 @@ jobs:
       - name: Cargo test
         working-directory: src-tauri
         run: cargo test --lib
+      # Clonage réel entre disques virtuels créés pour l'essai (plus grand, plus
+      # petit, trop petit, garde-fou d'identité) et lecture d'un instantané.
+      - name: Essais de bout en bout du clonage (disques virtuels)
+        working-directory: src-tauri
+        run: cargo test --lib e2e_ -- --ignored --test-threads=1 --nocapture
 
   visual:
     name: Visual Tests (modèles d'interface)

@@ -80,6 +80,93 @@ pub fn with_tail(mut ranges: Vec<(u64, u64)>, partition_size: u64, tail: u64) ->
 pub const CHUNK: usize = 1024 * 1024;
 const SALVAGE_BLOCK: usize = 4096;
 
+/// Tampon aligné sur 4 Kio : exigé par les lectures et écritures directes sur un disque.
+pub struct AlignedBuf {
+    raw: Vec<u8>,
+    start: usize,
+    len: usize,
+}
+
+impl AlignedBuf {
+    pub fn new(len: usize) -> AlignedBuf {
+        let raw = vec![0u8; len + 4096];
+        let start = raw.as_ptr().align_offset(4096);
+        AlignedBuf { raw, start, len }
+    }
+    pub fn as_mut(&mut self) -> &mut [u8] {
+        &mut self.raw[self.start..self.start + self.len]
+    }
+}
+
+/// Le champ « secteurs cachés » du secteur d'amorçage (NTFS et FAT32) doit
+/// donner le début de la partition sur le disque : sans cela, un PC en mode
+/// BIOS ne démarre pas sur la copie si la partition a changé de place.
+/// Ne touche à rien si le secteur n'est ni NTFS ni FAT32. Renvoie vrai si corrigé.
+pub fn patch_hidden_sectors(sector: &mut [u8], partition_lba: u64) -> bool {
+    if sector.len() < 512 || sector[510] != 0x55 || sector[511] != 0xAA {
+        return false;
+    }
+    let ntfs = &sector[3..11] == b"NTFS    ";
+    let fat32 = &sector[0x52..0x5A] == b"FAT32   ";
+    if !(ntfs || fat32) || partition_lba > u32::MAX as u64 {
+        return false;
+    }
+    let new = (partition_lba as u32).to_le_bytes();
+    if sector[0x1C..0x20] == new {
+        return false;
+    }
+    sector[0x1C..0x20].copy_from_slice(&new);
+    true
+}
+
+/// Relit des échantillons répartis sur toute la copie et les compare à la
+/// source. Renvoie (échantillons comparés, échantillons différents).
+/// `skip_first` : octets de tête exclus (secteur d'amorçage, corrigé exprès).
+pub fn verify_sample(
+    src: &mut dyn BlockSource,
+    dst: &mut dyn BlockSource,
+    ranges: &[(u64, u64)],
+    samples: usize,
+    skip_first: u64,
+    progress: &mut dyn Progress,
+) -> (usize, usize) {
+    const SAMPLE: usize = 64 * 1024;
+    let usable: Vec<(u64, u64)> = ranges
+        .iter()
+        .filter_map(|(s, l)| {
+            let start = (*s).max(skip_first);
+            let end = s + l;
+            (end > start && end - start >= 4096).then_some((start, end - start))
+        })
+        .collect();
+    if usable.is_empty() || samples == 0 {
+        return (0, 0);
+    }
+    let step = (usable.len() as f64 / samples as f64).max(1.0);
+    let (mut a, mut b) = (AlignedBuf::new(SAMPLE), AlignedBuf::new(SAMPLE));
+    let (mut done, mut bad) = (0usize, 0usize);
+    let mut i = 0f64;
+    while (i as usize) < usable.len() && done < samples {
+        if progress.checkpoint().is_err() {
+            break;
+        }
+        let (start, len) = usable[i as usize];
+        // Milieu de la plage, ramené à un multiple de 4 Kio.
+        let n = (len as usize).min(SAMPLE) / 4096 * 4096;
+        let off = start + ((len - n as u64) / 2) / 4096 * 4096;
+        let (sa, sb) = (&mut a.as_mut()[..n], &mut b.as_mut()[..n]);
+        // Une zone illisible sur la source a été remplacée par des zéros : pas comparable.
+        if src.read_at(off, sa).is_ok() {
+            done += 1;
+            if dst.read_at(off, sb).is_err() || sa != sb {
+                bad += 1;
+            }
+        }
+        i += step;
+    }
+    (done, bad)
+}
+
 /// Copie les plages données, de la source vers la cible, aux mêmes positions.
 /// Une zone illisible est relue par blocs de 4 Kio ; ce qui reste illisible est
 /// remplacé par des zéros et compté. Une erreur d'ÉCRITURE arrête tout : la
@@ -92,7 +179,8 @@ pub fn copy_ranges(
     progress: &mut dyn Progress,
 ) -> Result<CopyStats, String> {
     let mut stats = CopyStats::default();
-    let mut buf = vec![0u8; CHUNK];
+    let mut aligned = AlignedBuf::new(CHUNK);
+    let buf = aligned.as_mut();
     for (start, len) in ranges {
         let end = start.checked_add(*len).ok_or("plage invalide")?;
         // Garde-fou : jamais un octet hors de la partition cible.
@@ -230,6 +318,43 @@ mod tests {
         let mut dst = Mem::new(CHUNK, |_| 0);
         let e = copy_ranges(&mut src, &mut dst, &[(0, 4096), (CHUNK as u64 - 100, 200)], CHUNK as u64, &mut P::default()).unwrap_err();
         assert!(e.contains("hors de la partition cible"));
+    }
+
+    #[test]
+    fn hidden_sectors_are_fixed_only_on_ntfs_and_fat32_boot_sectors() {
+        let mut ntfs = vec![0u8; 512];
+        ntfs[3..11].copy_from_slice(b"NTFS    ");
+        ntfs[510] = 0x55;
+        ntfs[511] = 0xAA;
+        ntfs[0x1C..0x20].copy_from_slice(&2048u32.to_le_bytes());
+        assert!(patch_hidden_sectors(&mut ntfs, 206_848));
+        assert_eq!(u32::from_le_bytes(ntfs[0x1C..0x20].try_into().unwrap()), 206_848);
+        assert!(!patch_hidden_sectors(&mut ntfs, 206_848), "déjà correct");
+        let mut other = vec![0xABu8; 512];
+        let before = other.clone();
+        assert!(!patch_hidden_sectors(&mut other, 4096));
+        assert_eq!(other, before, "un secteur inconnu n'est jamais modifié");
+        let mut exfat = vec![0u8; 512];
+        exfat[3..11].copy_from_slice(b"EXFAT   ");
+        exfat[510] = 0x55;
+        exfat[511] = 0xAA;
+        assert!(!patch_hidden_sectors(&mut exfat, 4096));
+    }
+
+    #[test]
+    fn sample_verification_sees_a_difference() {
+        let size = 4 * CHUNK;
+        let mut src = Mem::new(size, |i| (i % 249) as u8);
+        let mut same = Mem::new(size, |i| (i % 249) as u8);
+        let ranges: Vec<(u64, u64)> = (0..32).map(|i| (i * 131_072, 65_536)).collect();
+        assert_eq!(verify_sample(&mut src, &mut same, &ranges, 16, 4096, &mut P::default()), (16, 0));
+        let mut diff = Mem::new(size, |i| (i % 249) as u8);
+        for r in &ranges {
+            diff.data[(r.0 + 40_000) as usize] ^= 0xFF;
+        }
+        let (n, bad) = verify_sample(&mut src, &mut diff, &ranges, 16, 4096, &mut P::default());
+        assert_eq!((n, bad), (16, 16));
+        assert_eq!(verify_sample(&mut src, &mut same, &[], 16, 0, &mut P::default()), (0, 0));
     }
 
     #[test]
