@@ -65,7 +65,7 @@ export const TABS: TabDef[] = [
   { id: "bsod",          label: "BSOD",                 icon: AlertTriangle, groupId: "tools"    },
   { id: "reparation",    label: "Réparation",           icon: Wrench,        groupId: "tools"    },
   { id: "tools",         label: "Boîte à Outils",       icon: Globe,         groupId: "tools"    },
-  { id: "scan",          label: "Scan Avancée",         icon: ScanLine,      groupId: "tools"    },
+  { id: "scan",          label: "Scan avancé",          icon: ScanLine,      groupId: "tools"    },
 ];
 
 export const GROUPS: GroupDef[] = [
