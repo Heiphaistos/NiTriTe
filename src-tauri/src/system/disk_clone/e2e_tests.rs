@@ -213,6 +213,20 @@ fn e2e_snapshot_of_the_running_system_is_readable_block_by_block() {
 #[ignore = "crée et efface un disque virtuel : Windows administrateur uniquement (CI)"]
 fn e2e_undelete_finds_and_recovers_really_deleted_files() {
     use crate::system::undelete::{self, Chance};
+    // Un disque virtuel se comporte comme un SSD : à la suppression, Windows lui
+    // demande d'effacer les blocs (TRIM) et le contenu relu n'est plus que des
+    // zéros — c'est ce qu'a montré le premier passage de cet essai, et c'est le
+    // cas « vide » que NiTriTe signale. Pour vérifier la récupération du contenu
+    // lui-même, on se place dans le cas d'un disque dur : TRIM coupé le temps de l'essai.
+    struct TrimOff;
+    impl Drop for TrimOff {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("fsutil").args(["behavior", "set", "DisableDeleteNotify", "0"]).output();
+        }
+    }
+    let set = std::process::Command::new("fsutil").args(["behavior", "set", "DisableDeleteNotify", "1"]).output().expect("fsutil");
+    assert!(set.status.success(), "{}", String::from_utf8_lossy(&set.stdout));
+    let _trim = TrimOff;
     let dir = std::env::temp_dir().join(format!("nitrite-e2e-undelete-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let vhd = Vhd::create(&dir, "supprimes", 300);
@@ -248,7 +262,7 @@ fn e2e_undelete_finds_and_recovers_really_deleted_files() {
     assert_eq!((found.size, found.chance, found.folder.as_str(), found.folder_complete), (700_000, Chance::Good, "Photos\\Vacances", true));
     let mut out = Vec::new();
     let r = undelete::recover(&mut src, &scan.boot, &scan.mft_runs, found, &mut out, &mut |_| true).expect("récupération");
-    assert!(!r.all_zero);
+    assert!(!r.all_zero, "contenu vide alors que le TRIM est coupé");
     assert!(out == photo, "le contenu récupéré est identique à l'original, octet pour octet");
     assert_eq!(undelete::verdict(found, &r, &out[..32]).0, "ok");
     // Petit fichier rangé dans la MFT elle-même.

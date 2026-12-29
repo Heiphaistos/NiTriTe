@@ -61,6 +61,7 @@ export const TABS: TabDef[] = [
   { id: "performances",  label: "Performances",         icon: Activity,      groupId: "tools"    },
   { id: "perf-history",  label: "Historique Perf",      icon: Activity,      groupId: "tools"    },
   { id: "benchmark",     label: "Benchmark",            icon: Gauge,         groupId: "tools"    },
+  { id: "tests-materiel", label: "Tests matériel",      icon: ScanLine,      groupId: "tools"    },
   { id: "bsod",          label: "BSOD",                 icon: AlertTriangle, groupId: "tools"    },
   { id: "reparation",    label: "Réparation",           icon: Wrench,        groupId: "tools"    },
   { id: "tools",         label: "Boîte à Outils",       icon: Globe,         groupId: "tools"    },

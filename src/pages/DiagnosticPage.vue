@@ -49,6 +49,7 @@ const DiagTabPerf         = defineAsyncComponent(() => import("@/components/diag
 const DiagTabNetTools     = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabNetTools.vue"));
 const DiagTabRepair       = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabRepair.vue"));
 const DiagTabBenchmark    = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabBenchmark.vue"));
+const HardwareTestsPanel  = defineAsyncComponent(() => import("@/components/diagnostic/HardwareTestsPanel.vue"));
 const DiagTabCleaner      = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabCleaner.vue"));
 const DiagTabBsod         = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabBsod.vue"));
 const DiagTabHosts        = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabHosts.vue"));
@@ -422,6 +423,7 @@ watch(activeTab, (tab) => {
             <DiagTabNetTools     v-else-if="activeTab === 'outils-reseau'" />
             <DiagTabRepair       v-else-if="activeTab === 'reparation'" />
             <DiagTabBenchmark    v-else-if="activeTab === 'benchmark'" />
+            <HardwareTestsPanel  v-else-if="activeTab === 'tests-materiel'" />
             <DiagTabCleaner      v-else-if="activeTab === 'nettoyeur'" />
             <DiagTabBsod         v-else-if="activeTab === 'bsod'" />
             <DiagTabHosts        v-else-if="activeTab === 'hosts'" />

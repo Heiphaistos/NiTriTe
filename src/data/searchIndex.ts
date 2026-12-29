@@ -345,6 +345,16 @@ const SEARCH_INDEX: SearchEntry[] = [
     keywords: ["nettoyeur", "cleaner", "nettoyage", "temp", "cache", "temporaire", "prefetch", "wintemp"],
   },
   {
+    id: "diag-tests-materiel",
+    label: "Diagnostic — Tests matériel",
+    description: "Écran (pixels morts), clavier, souris, haut-parleurs, micro, webcam",
+    route: "/diagnostic",
+    query: { tab: "tests-materiel" },
+    section: "Diagnostic",
+    type: "tab",
+    keywords: ["test", "matériel", "pixel", "pixels morts", "écran", "clavier", "touche", "souris", "haut-parleur", "son", "micro", "webcam", "caméra"],
+  },
+  {
     id: "diag-benchmark",
     label: "Diagnostic — Benchmark",
     description: "Test de performance CPU, RAM, disque",
