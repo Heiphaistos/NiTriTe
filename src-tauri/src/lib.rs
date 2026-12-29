@@ -306,6 +306,8 @@ pub fn run() {
             system::smart::capacity::disk_capacity_test,
             system::smart::capacity::disk_capacity_candidates,
             system::smart::capacity::disk_trust_after_test,
+            system::undelete::sys::undelete_scan,
+            system::undelete::sys::undelete_recover,
             system::disk_clone::disk_clone_inventory,
             system::disk_clone::disk_clone_plan,
             system::disk_clone::disk_clone_start,

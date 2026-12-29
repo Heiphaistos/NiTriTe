@@ -12,6 +12,7 @@ import RecoveryShadowCompare from "@/components/recovery/RecoveryShadowCompare.v
 import DiskImagerTab from "@/components/recovery/DiskImagerTab.vue";
 import RecoveryTabMft from "@/components/recovery/RecoveryTabMft.vue";
 import RecoveryTabBackup from "@/components/recovery/RecoveryTabBackup.vue";
+import UndeletePanel from "@/components/recovery/UndeletePanel.vue";
 import {
   Database, RefreshCw, RotateCcw, Clock, Trash2,
   FileText, CheckCircle, Folder, Search,
@@ -75,7 +76,7 @@ interface BatchRestoreResult {
   cancelled: boolean; bytes_copied: number; bytes_unreadable: number; details: string[];
 }
 
-type Tab = "shadow" | "recycle" | "mft" | "backup" | "disk" | "image" | "rapport";
+type Tab = "shadow" | "recycle" | "undelete" | "mft" | "backup" | "disk" | "image" | "rapport";
 const activeTab = ref<Tab>("shadow");
 
 // ── Image disque / Deep scan / Rapport ────────────────────────────────────────
@@ -412,6 +413,9 @@ onMounted(async () => {
         <Trash2 :size="14" /> Corbeille
         <span v-if="recycleFiles.length > 0" class="tab-badge tab-badge-warn">{{ recycleFiles.length }}</span>
       </button>
+      <button class="tab-btn" :class="{ active: activeTab === 'undelete' }" @click="activeTab = 'undelete'">
+        <Search :size="14" /> Fichiers supprimés
+      </button>
       <button class="tab-btn" :class="{ active: activeTab === 'mft' }" @click="activeTab = 'mft'">
         <Search :size="14" /> Journal NTFS
       </button>
@@ -670,6 +674,10 @@ onMounted(async () => {
     </div>
 
     <!-- ══ JOURNAL MFT ══ -->
+    <div v-if="activeTab === 'undelete'" class="tab-content">
+      <UndeletePanel :drives="ntfsDrives" />
+    </div>
+
     <div v-if="activeTab === 'mft'" class="tab-content">
       <RecoveryTabMft />
     </div>

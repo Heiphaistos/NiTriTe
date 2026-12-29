@@ -208,3 +208,56 @@ fn e2e_snapshot_of_the_running_system_is_readable_block_by_block() {
     let left = std::fs::read_to_string(crate::utils::paths::temp_dir().join("clone-instantanes.txt")).unwrap_or_default();
     assert!(left.trim().is_empty(), "instantané supprimé à la fin");
 }
+
+#[test]
+#[ignore = "crée et efface un disque virtuel : Windows administrateur uniquement (CI)"]
+fn e2e_undelete_finds_and_recovers_really_deleted_files() {
+    use crate::system::undelete::{self, Chance};
+    let dir = std::env::temp_dir().join(format!("nitrite-e2e-undelete-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let vhd = Vhd::create(&dir, "supprimes", 300);
+    powershell(&format!(
+        "$ErrorActionPreference='Stop'; $n={n}; Initialize-Disk -Number $n -PartitionStyle MBR; \
+         $d=New-Partition -DiskNumber $n -UseMaximumSize; $null=$d | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'ESSAI' -Confirm:$false -Force",
+        n = vhd.number
+    ));
+    let d = disk(vhd.number);
+    let vol = d.partitions[0].vol_path.clone();
+    let root = PathBuf::from(&vol);
+    std::fs::create_dir_all(root.join("Photos").join("Vacances")).unwrap();
+    let mut photo = pattern(700_000, 4);
+    photo[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+    std::fs::write(root.join("Photos").join("Vacances").join("plage été.jpg"), &photo).unwrap();
+    std::fs::write(root.join("petit mot.txt"), b"rendez-vous mardi").unwrap();
+    std::fs::write(root.join("a garder.txt"), b"toujours la").unwrap();
+    // Suppression définitive (pas de corbeille), puis fermeture propre du volume.
+    std::fs::remove_file(root.join("Photos").join("Vacances").join("plage été.jpg")).unwrap();
+    std::fs::remove_file(root.join("petit mot.txt")).unwrap();
+    let device = vol.trim_end_matches('\\').to_string();
+    {
+        // Le verrouillage force Windows à écrire la MFT sur le disque.
+        let flush = VolReader::open(&device).unwrap();
+        assert!(flush.lock(), "volume d'essai verrouillable");
+    }
+    let mut src = VolReader::open(&device).unwrap();
+    let scan = undelete::scan(&mut src, 10_000, &|_, _| true, &mut |_, _| true).expect("lecture de la MFT");
+    assert!(scan.records_total >= 16 && scan.records_read == scan.records_total, "{} / {}", scan.records_read, scan.records_total);
+    let names: Vec<&str> = scan.files.iter().map(|f| f.name.as_str()).collect();
+    assert!(!names.contains(&"a garder.txt"), "un fichier présent n'est jamais listé comme supprimé : {names:?}");
+    let found = scan.files.iter().find(|f| f.name == "plage été.jpg").unwrap_or_else(|| panic!("photo supprimée introuvable : {names:?}"));
+    assert_eq!((found.size, found.chance, found.folder.as_str(), found.folder_complete), (700_000, Chance::Good, "Photos\\Vacances", true));
+    let mut out = Vec::new();
+    let r = undelete::recover(&mut src, &scan.boot, &scan.mft_runs, found, &mut out, &mut |_| true).expect("récupération");
+    assert!(!r.all_zero);
+    assert!(out == photo, "le contenu récupéré est identique à l'original, octet pour octet");
+    assert_eq!(undelete::verdict(found, &r, &out[..32]).0, "ok");
+    // Petit fichier rangé dans la MFT elle-même.
+    let small = scan.files.iter().find(|f| f.name == "petit mot.txt").unwrap_or_else(|| panic!("petit fichier introuvable : {names:?}"));
+    assert_eq!(small.chance, Chance::Excellent);
+    let mut out = Vec::new();
+    undelete::recover(&mut src, &scan.boot, &scan.mft_runs, small, &mut out, &mut |_| true).unwrap();
+    assert_eq!(out, b"rendez-vous mardi");
+    drop(src);
+    drop(vhd);
+    let _ = std::fs::remove_dir_all(&dir);
+}
