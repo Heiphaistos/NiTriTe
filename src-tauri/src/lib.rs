@@ -301,6 +301,8 @@ pub fn run() {
             debloat_enable_trim,
             debloat_remove_bloatware,
             maintenance::debloat::debloat_run_extra,
+            system::battery_test::battery_test_start,
+            system::battery_test::battery_test_state,
             system::smart::get_disks_health,
             system::smart::get_disks_health_report,
             maintenance::tweaks::tweaks_list,

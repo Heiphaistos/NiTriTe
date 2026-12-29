@@ -7,6 +7,7 @@ import NProgress from "@/components/ui/NProgress.vue";
 import DiagBanner from "@/components/ui/DiagBanner.vue";
 import NButton from "@/components/ui/NButton.vue";
 import NCollapse from "@/components/ui/NCollapse.vue";
+import BatteryTestPanel from "@/components/diagnostic/BatteryTestPanel.vue";
 import type { MonitorDetail, AudioDevice, UsbDevice, PrinterDetail, BatteryDetailed, PowerPlan, ProblemDevice, PowerPlanResult } from "@/types/diagnostic";
 
 const props = defineProps<{
@@ -352,6 +353,7 @@ async function addUltimatePlan() {
       </div>
 
       <div v-if="!batteries.length" class="diag-empty">Pas de batterie détectée (PC de bureau)</div>
+      <BatteryTestPanel v-if="batteries.length" />
       <div v-for="(b, i) in batteries" :key="i" class="card-block">
         <div class="block-title">{{ b.name }}</div>
 
