@@ -7,6 +7,7 @@ import JobInline from "@/components/shared/JobInline.vue";
 import NBadge from "@/components/ui/NBadge.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import PartitionManagerTab from "@/components/recovery/PartitionManagerTab.vue";
+import DiskClonePanel from "@/components/clone/DiskClonePanel.vue";
 import {
   Copy, HardDrive, RefreshCw, Play, AlertTriangle,
   CheckCircle, XCircle, Server, Cpu, Shield,
@@ -25,8 +26,8 @@ interface DiskInfo {
 }
 interface CloneResult { success: boolean; method: string; message: string; duration_secs: number; cancelled: boolean; }
 
-type Tab = "image" | "robocopy" | "partitions";
-const activeTab = ref<Tab>("image");
+type Tab = "disk" | "image" | "robocopy" | "partitions";
+const activeTab = ref<Tab>("disk");
 const disks = ref<DiskInfo[]>([]);
 const loadingDisks = ref(false);
 const sourceDrive = ref("");
@@ -202,7 +203,7 @@ const spaceCheck = computed(() => {
     </div>
 
     <!-- Carte prérequis -->
-    <div class="prereq-card">
+    <div v-if="activeTab !== 'disk'" class="prereq-card">
       <div class="prereq-title"><Shield :size="14" /> Prérequis</div>
       <div class="prereq-list">
         <div class="prereq-item"><CheckCircle :size="13" style="color:var(--success)" /> Droits administrateur Windows</div>
@@ -214,10 +215,18 @@ const spaceCheck = computed(() => {
 
     <!-- Méthodes recommandées -->
     <div class="methods-row">
+      <div class="method-card" :class="{ selected: activeTab === 'disk' }" @click="activeTab = 'disk'">
+        <div class="method-icon method-icon-purple"><HardDrive :size="20" /></div>
+        <div class="method-info">
+          <span class="method-name">Disque à disque <span class="method-badge">Recommandé</span></span>
+          <span class="method-desc">Clone toutes les partitions vers un disque plus grand ou plus petit, démarrable</span>
+        </div>
+        <ChevronRight :size="14" class="method-arrow" :class="{ active: activeTab === 'disk' }" />
+      </div>
       <div class="method-card" :class="{ selected: activeTab === 'image' }" @click="activeTab = 'image'">
         <div class="method-icon method-icon-blue"><Server :size="20" /></div>
         <div class="method-info">
-          <span class="method-name">Image Système <span class="method-badge">Recommandé</span></span>
+          <span class="method-name">Image Système</span>
           <span class="method-desc">wbadmin — récupération complète OS depuis le démarrage</span>
         </div>
         <ChevronRight :size="14" class="method-arrow" :class="{ active: activeTab === 'image' }" />
@@ -240,8 +249,10 @@ const spaceCheck = computed(() => {
       </div>
     </div>
 
+    <DiskClonePanel v-if="activeTab === 'disk'" />
+
     <!-- Toolbar -->
-    <div class="toolbar">
+    <div v-if="activeTab !== 'disk'" class="toolbar">
       <NButton variant="ghost" size="sm" :loading="loadingDisks" @click="loadDisks">
         <RefreshCw :size="13" /> Actualiser les disques
       </NButton>
@@ -249,7 +260,8 @@ const spaceCheck = computed(() => {
     </div>
 
     <!-- Loading -->
-    <div v-if="loadingDisks" class="loading-state"><NSpinner :size="22" /><p>Détection des disques...</p></div>
+    <div v-if="activeTab === 'disk'"></div>
+    <div v-else-if="loadingDisks" class="loading-state"><NSpinner :size="22" /><p>Détection des disques...</p></div>
 
     <template v-else>
 
@@ -504,6 +516,7 @@ const spaceCheck = computed(() => {
 }
 .method-icon-blue { background: linear-gradient(135deg, #3b82f6, #2563eb); box-shadow: 0 4px 12px rgba(59,130,246,.35); }
 .method-icon-orange { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 4px 12px rgba(249,115,22,.35); }
+.method-icon-purple { background: linear-gradient(135deg, #8b5cf6, #6d28d9); box-shadow: 0 4px 12px rgba(139,92,246,.35); }
 .method-icon-green  { background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 4px 12px rgba(34,197,94,.35); }
 .method-info { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .method-name { font-size: 14px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }

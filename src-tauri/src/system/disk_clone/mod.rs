@@ -8,6 +8,7 @@ pub mod exec;
 #[cfg(target_os = "windows")]
 pub mod files;
 pub mod layout;
+pub mod ntfs;
 pub mod plan;
 pub mod raw;
 

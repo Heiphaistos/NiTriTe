@@ -19,6 +19,8 @@ interface DiskSmartInfo {
 interface DiskImageResult {
   success: boolean; message: string; output_path: string;
   bad_sectors: number; bytes_copied: number; speed_mbs: number; cancelled: boolean;
+  bad_bytes: number; pending_bytes: number; rescued_percent: number; map_path: string; resumed: boolean;
+  bad_regions: [number, number][];
 }
 
 const notify = useNotificationStore();
@@ -186,15 +188,19 @@ loadDisks();
     <div v-if="result" class="section-card result-card" :class="result.success ? 'result-ok' : 'result-fail'">
       <div class="result-header">
         <component :is="result.success ? CheckCircle : AlertCircle" :size="20" />
-        <span>{{ result.success ? 'Image créée avec succès' : result.cancelled ? 'Création arrêtée' : 'Échec de la création' }}</span>
+        <span>{{ result.success ? (result.bad_bytes ? 'Image créée — des zones du disque sont illisibles' : 'Image créée avec succès') : result.cancelled ? 'Création arrêtée — reprise possible' : 'Échec de la création' }}</span>
       </div>
       <p class="result-msg">{{ result.message }}</p>
-      <div v-if="result.success" class="result-stats">
+      <div v-if="result.success || result.cancelled" class="result-stats">
         <div class="rstat"><Zap :size="12" /> {{ result.speed_mbs.toFixed(1) }} MB/s vitesse moyenne</div>
-        <div class="rstat"><Shield :size="12" /> {{ result.bad_sectors }} bloc(s) de 64 Ko illisible(s)</div>
+        <div class="rstat"><Shield :size="12" /> {{ result.rescued_percent.toFixed(2) }} % du disque sauvé</div>
+        <div class="rstat"><Shield :size="12" /> {{ result.bad_sectors }} secteur(s) de 4 Ko illisible(s)</div>
+        <div v-if="result.pending_bytes" class="rstat"><Shield :size="12" /> {{ fmtBytes(result.pending_bytes) }} pas encore lus</div>
+        <div v-if="result.resumed" class="rstat"><Shield :size="12" /> Reprise d'une image commencée plus tôt</div>
         <div class="rstat"><Activity :size="12" /> {{ fmtBytes(result.bytes_copied) }} copiés</div>
       </div>
-      <div class="result-path" v-if="result.success">{{ result.output_path }}</div>
+      <div class="result-path" v-if="result.success || result.cancelled">{{ result.output_path }}</div>
+      <div class="result-path" v-if="result.map_path">Carte des zones : {{ result.map_path }}</div>
       <NButton v-if="result.success" variant="secondary" size="sm" @click="openOutputDir">
         <FolderOpen :size="13" /> Ouvrir le dossier
       </NButton>
@@ -203,7 +209,8 @@ loadDisks();
     <!-- Infos / Avertissements -->
     <div class="info-box">
       <div class="info-row"><Timer :size="13" /> <strong>Durée :</strong> elle dépend du débit réel du disque. Le temps restant affiché pendant la copie est calculé à partir du débit mesuré.</div>
-      <div class="info-row"><Shield :size="13" /> <strong>Zones illisibles :</strong> chaque bloc de 64 Ko illisible est remplacé par des zéros dans l'image et compté. Un arrêt en cours de route supprime le fichier incomplet.</div>
+      <div class="info-row"><Shield :size="13" /> <strong>Disque en fin de vie :</strong> tout ce qui se lit bien est sauvé d'abord (les zones abîmées sont sautées), puis les zones difficiles sont reprises secteur par secteur. Les secteurs illisibles restent à zéro dans l'image et sont listés dans une carte (<code>.carte</code>, format GNU ddrescue) posée à côté de l'image.</div>
+      <div class="info-row"><Shield :size="13" /> <strong>Arrêt et reprise :</strong> vous pouvez mettre en pause ou arrêter à tout moment. L'image et sa carte sont conservées : relancez avec le même fichier de destination pour reprendre sans rien relire.</div>
       <div class="info-row"><AlertCircle :size="13" /> <strong>Admin requis :</strong> l'accès au disque physique brut nécessite des droits Administrateur Windows.</div>
     </div>
 

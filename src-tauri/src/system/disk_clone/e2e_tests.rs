@@ -139,7 +139,7 @@ fn e2e_clone_to_bigger_and_smaller_disks() {
     assert!(p.parts[2].extend_after && p.parts[2].size > 700 * MIB);
     let report = exec::run_clone(&job(), &src, &big, &p);
     assert!(report.parts[2].verified.is_some_and(|(n, bad)| n > 0 && bad == 0), "{report:#?}");
-    assert!(report.parts[2].bytes_copied < 200 * MIB, "seuls les blocs occupés sont copiés : {}", report.parts[2].bytes_copied);
+    assert!(report.parts[2].bytes_copied < 200 * MIB, "seuls les blocs occupés sont copiés : {report:#?}");
     check_clone(bigger.number, CopyMethod::UsedClusters, &report);
 
     // 2. Vers un disque plus PETIT : la partition de données est réduite et recopiée fichier par fichier.
@@ -187,6 +187,11 @@ fn e2e_snapshot_of_the_running_system_is_readable_block_by_block() {
     let snap = Snapshot::create(&root).expect("instantané");
     let mut reader = VolReader::open(&snap.device).expect("ouverture de l'instantané");
     let (ranges, fs_size) = reader.ntfs_used_ranges().expect("carte d'allocation");
+    // La lecture directe du disque et la réponse de Windows doivent coïncider exactement.
+    let (from_windows, size_windows) = reader.ntfs_used_ranges_from_windows().expect("carte d'allocation (Windows)");
+    assert_eq!(fs_size, size_windows);
+    assert_eq!(ranges.len(), from_windows.len(), "nombre de plages occupées");
+    assert!(ranges == from_windows, "la carte lue sur le disque diffère de celle de Windows");
     assert!(!ranges.is_empty() && fs_size > 1024 * MIB);
     assert!(ranges.windows(2).all(|w| w[0].0 + w[0].1 < w[1].0), "plages triées et disjointes");
     let used: u64 = ranges.iter().map(|r| r.1).sum();

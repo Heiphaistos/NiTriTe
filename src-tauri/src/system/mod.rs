@@ -41,6 +41,7 @@ pub mod robocopy;
 pub mod smart_attr;
 pub mod smart;
 pub mod disk_clone;
+pub mod rescue;
 pub mod battery_test;
 pub mod bitlocker;
 pub mod product_key;

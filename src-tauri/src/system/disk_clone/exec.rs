@@ -28,8 +28,11 @@ use windows::Win32::System::IO::DeviceIoControl;
 const FSCTL_LOCK_VOLUME: u32 = 0x0009_0018;
 const FSCTL_DISMOUNT_VOLUME: u32 = 0x0009_0020;
 const FSCTL_ALLOW_EXTENDED_DASD_IO: u32 = 0x0009_0083;
+#[cfg(test)]
 const FSCTL_GET_NTFS_VOLUME_DATA: u32 = 0x0009_0064;
+#[cfg(test)]
 const FSCTL_GET_VOLUME_BITMAP: u32 = 0x0009_006F;
+#[cfg(test)]
 const ERROR_MORE_DATA: i32 = 234;
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -200,9 +203,16 @@ impl VolReader {
         control(&self.file, FSCTL_LOCK_VOLUME).is_ok()
     }
 
-    /// Plages occupées d'un volume NTFS, d'après sa carte d'allocation.
-    /// Renvoie aussi la taille du système de fichiers.
-    pub fn ntfs_used_ranges(&self) -> Result<(Vec<(u64, u64)>, u64), String> {
+    /// Plages occupées d'un volume NTFS, lues directement dans sa carte
+    /// d'allocation sur le disque (fonctionne aussi sur un volume verrouillé,
+    /// que NTFS traite comme démonté). Renvoie aussi la taille du système de fichiers.
+    pub fn ntfs_used_ranges(&mut self) -> Result<(Vec<(u64, u64)>, u64), String> {
+        super::ntfs::used_byte_ranges(self)
+    }
+
+    /// Même information demandée à Windows : sert à recouper la lecture directe (essais).
+    #[cfg(test)]
+    pub fn ntfs_used_ranges_from_windows(&self) -> Result<(Vec<(u64, u64)>, u64), String> {
         let h = HANDLE(self.file.as_raw_handle());
         let mut data = [0u8; 96];
         let mut ret = 0u32;
@@ -555,7 +565,9 @@ fn copy_files(job: &JobHandle, sp: &PartEntry, tp: &TargetPart, pp: &PlanPart, r
     rep.bytes_copied = stats.bytes;
     rep.files = stats.files + stats.hard_links;
     rep.error_count = stats.error_count;
-    rep.errors = stats.errors;
+    // Les chemins sont montrés tels que le technicien les connaît, pas ceux de l'instantané.
+    let shown = sp.part.letter.map(|l| format!(r"{l}:\")).unwrap_or_else(|| format!(r"[partition {}]\", sp.part.number));
+    rep.errors = stats.errors.iter().map(|e| e.replacen(&root, &shown, 1)).collect();
     if stats.without_security > 0 {
         rep.note = format!("{} {} fichier(s) copié(s) sans leurs droits d'accès.", rep.note, stats.without_security).trim().to_string();
     }

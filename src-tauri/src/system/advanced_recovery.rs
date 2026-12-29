@@ -16,12 +16,24 @@ pub struct DiskImageResult {
     pub success: bool,
     pub message: String,
     pub output_path: String,
-    /// Blocs de 64 Ko illisibles, remplacés par des zéros dans l'image.
+    /// Secteurs de 4 Ko illisibles après toutes les tentatives (à zéro dans l'image).
     pub bad_sectors: u32,
     pub bytes_copied: u64,
     pub speed_mbs: f64,
     /// L'utilisateur a arrêté l'opération avant la fin.
     pub cancelled: bool,
+    /// Octets illisibles.
+    pub bad_bytes: u64,
+    /// Octets pas encore lus (arrêt avant la fin) : l'image peut être reprise.
+    pub pending_bytes: u64,
+    /// Part du disque réellement sauvée ; 100 seulement si tout a été lu.
+    pub rescued_percent: f64,
+    /// Carte des zones (format GNU ddrescue) ; vide si l'image est parfaite.
+    pub map_path: String,
+    /// Cette exécution a repris une image commencée plus tôt.
+    pub resumed: bool,
+    /// Premières zones illisibles (position, taille en octets).
+    pub bad_regions: Vec<(u64, u64)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -150,6 +162,12 @@ pub fn create_disk_image(
         bytes_copied: 0,
         speed_mbs: 0.0,
         cancelled: false,
+        bad_bytes: 0,
+        pending_bytes: 0,
+        rescued_percent: 0.0,
+        map_path: String::new(),
+        resumed: false,
+        bad_regions: Vec::new(),
     };
 
     if let Err(msg) = check_image_file_name(&output_path) {
@@ -169,29 +187,70 @@ pub fn create_disk_image(
 
     #[cfg(target_os = "windows")]
     {
+        use crate::system::disk_clone::raw::{BlockSink, BlockSource, Progress};
+        use crate::system::rescue::{self, Map, Status};
+
+        struct Source(std::fs::File);
+        impl BlockSource for Source {
+            fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<(), String> {
+                self.0.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+                self.0.read_exact(buf).map_err(|e| e.to_string())
+            }
+        }
+        struct Image(std::fs::File);
+        impl BlockSink for Image {
+            fn write_at(&mut self, offset: u64, buf: &[u8]) -> Result<(), String> {
+                self.0.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+                self.0.write_all(buf).map_err(|e| e.to_string())
+            }
+        }
+        struct JobProgress<'a>(&'a crate::system::jobs::JobHandle);
+        impl Progress for JobProgress<'_> {
+            fn add_bytes(&mut self, n: u64) {
+                self.0.add_bytes(n);
+            }
+            fn add_warning(&mut self) {
+                self.0.add_warning();
+            }
+            fn checkpoint(&mut self) -> Result<(), ()> {
+                self.0.checkpoint().map_err(|_| ())
+            }
+        }
+
         let disk_path = format!(r"\\.\PhysicalDrive{}", disk_index);
-        let mut src = match OpenOptions::new()
+        let src = match OpenOptions::new()
             .read(true)
             .share_mode(3) // FILE_SHARE_READ | FILE_SHARE_WRITE
-            .custom_flags(0x08000000) // FILE_FLAG_SEQUENTIAL_SCAN
             .open(&disk_path)
         {
             Ok(f) => f,
             Err(e) => return fail(&format!("Ouverture disque {} impossible: {} (admin requis)", disk_path, e)),
         };
 
+        // Reprise : une image commencée plus tôt, avec sa carte, pour ce même disque.
+        let map_path = format!("{output_path}.carte");
+        let previous = std::fs::read_to_string(&map_path).ok().and_then(|t| Map::parse(&t, total_bytes));
+        let image_len = std::fs::metadata(&output_path).map(|m| m.len()).ok();
+        let resumed = previous.is_some() && image_len == Some(total_bytes);
+        let mut map = if resumed { previous.unwrap_or_else(|| Map::new(total_bytes)) } else { Map::new(total_bytes) };
+
         // Garde-fous avant d'écrire des centaines de Go (fail-closed) :
         // - image écrite SUR le disque qu'on image → le fichier grossit sur la
         //   source elle-même jusqu'à saturer le disque ;
-        // - FAT32 plafonne un fichier à 4 Go ; espace libre insuffisant.
-        if let Err(msg) = check_image_target(disk_index, &output_path, total_bytes) {
+        // - FAT32 plafonne un fichier à 4 Go ; espace libre insuffisant
+        //   (en reprise, la place est déjà réservée par le fichier existant).
+        if let Err(msg) = check_image_target(disk_index, &output_path, if resumed { 0 } else { total_bytes }) {
             return fail(&msg);
         }
         if let Some(parent) = std::path::Path::new(&output_path).parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-
-        let mut dst = match std::fs::File::create(&output_path) {
+        let dst = match if resumed {
+            OpenOptions::new().write(true).open(&output_path)
+        } else {
+            // La place est réservée d'emblée : une destination trop petite échoue ici, pas au bout de 3 h.
+            std::fs::File::create(&output_path).and_then(|f| f.set_len(total_bytes).map(|_| f))
+        } {
             Ok(f) => f,
             Err(e) => return fail(&format!("Création fichier image impossible: {}", e)),
         };
@@ -203,92 +262,80 @@ pub fn create_disk_image(
             true,
         );
         job.set_total_bytes(total_bytes);
-        job.set_message("Lecture du disque…");
-
-        let mut buf = vec![0u8; CHUNK];
-        let zero_buf = vec![0u8; CHUNK];
-        let mut bytes_done: u64 = 0;
-        let mut bad_sectors: u32 = 0;
-        let mut write_error: Option<String> = None;
-        let mut cancelled = false;
-
-        // Borne sur total_bytes (connu à l'avance) : sur un disque en train de
-        // mourir, rien ne garantit qu'un `read()` en échec finisse par renvoyer
-        // `Ok(0)` ; `bytes_done` avance de CHUNK même en échec, donc la boucle
-        // se termine toujours.
-        while bytes_done < total_bytes {
-            if job.checkpoint().is_err() {
-                cancelled = true;
-                break;
-            }
-            match src.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    if let Err(e) = dst.write_all(&buf[..n]) { write_error = Some(e.to_string()); break; }
-                    bytes_done += n as u64;
-                }
-                Err(_) => {
-                    bad_sectors += 1;
-                    job.add_warning();
-                    // Bloc illisible → zéros (sans dépasser la taille du disque).
-                    let pad = (CHUNK as u64).min(total_bytes - bytes_done) as usize;
-                    if let Err(e) = dst.write_all(&zero_buf[..pad]) { write_error = Some(e.to_string()); break; }
-                    bytes_done += pad as u64;
-                    let _ = src.seek(SeekFrom::Start(bytes_done)); // sauter le bloc
-                }
-            }
-            job.set_bytes_done(bytes_done);
+        let already = map.bytes(Status::Done);
+        if resumed {
+            job.set_bytes_done(already);
+            job.set_message(format!("Reprise : {:.2} GB déjà sauvés", already as f64 / 1_073_741_824.0));
+        } else {
+            job.set_message("Lecture du disque…");
         }
 
-        // Durée active (pauses exclues) : c'est elle qui donne le débit réel.
-        let elapsed = job.snapshot().elapsed_secs.max(1) as f64;
-        let speed_mbs = (bytes_done as f64 / 1_048_576.0) / elapsed;
-        let finish = |success: bool, cancelled: bool, message: String| {
-            job.finish_with(success, message.clone());
-            DiskImageResult {
-                success, message, output_path: output_path.clone(), bad_sectors,
-                bytes_copied: bytes_done, speed_mbs, cancelled,
+        let save_map = |m: &Map| {
+            let tmp = format!("{map_path}.tmp");
+            if std::fs::write(&tmp, m.to_text()).is_ok() {
+                let _ = std::fs::rename(&tmp, &map_path);
             }
         };
+        save_map(&map);
+        let (mut source, mut image) = (Source(src), Image(dst));
+        let outcome = rescue::run(&mut source, &mut image, &mut map, &rescue::Options::default(), &mut JobProgress(&job), &mut |m, phase| {
+            save_map(m);
+            let bad = m.bytes(Status::Bad);
+            job.set_message(if bad > 0 { format!("{phase} — {} Ko illisibles jusqu'ici", bad / 1024) } else { phase.to_string() });
+        });
+        let flush_err = image.0.sync_all().err().map(|e| e.to_string());
+        drop(image);
+        save_map(&map);
 
-        let flush_err = dst.sync_all().err().map(|e| e.to_string());
-        drop(dst);
-
-        if cancelled {
-            // Une image arrêtée en route est inutilisable : on la retire pour
-            // qu'elle ne soit jamais prise pour une image complète.
-            let removed = std::fs::remove_file(&output_path).is_ok();
-            return finish(false, true, format!(
-                "Création de l'image arrêtée à la demande après {:.2} GB. {}",
-                bytes_done as f64 / 1_073_741_824.0,
-                if removed { "Le fichier incomplet a été supprimé." }
-                else { "Le fichier incomplet n'a pas pu être supprimé : ne pas l'utiliser." }
-            ));
+        let sum = rescue::summary(&map);
+        // Durée active (pauses exclues) : c'est elle qui donne le débit réel.
+        let elapsed = job.snapshot().elapsed_secs.max(1) as f64;
+        let speed_mbs = ((sum.rescued_bytes.saturating_sub(already)) as f64 / 1_048_576.0) / elapsed;
+        let perfect = sum.complete && sum.bad_bytes == 0;
+        if perfect && flush_err.is_none() && outcome.is_ok() {
+            // Rien à reprendre ni à signaler : la carte n'a plus d'utilité.
+            let _ = std::fs::remove_file(&map_path);
         }
+        let gb = |b: u64| b as f64 / 1_073_741_824.0;
+        let result = |success: bool, cancelled: bool, message: String| {
+            job.finish_with(success, message.clone());
+            DiskImageResult {
+                success,
+                message,
+                output_path: output_path.clone(),
+                bad_sectors: sum.bad_bytes.div_ceil(4096) as u32,
+                bytes_copied: sum.rescued_bytes,
+                speed_mbs,
+                cancelled,
+                bad_bytes: sum.bad_bytes,
+                pending_bytes: sum.pending_bytes,
+                rescued_percent: sum.rescued_percent,
+                map_path: if perfect { String::new() } else { map_path.clone() },
+                resumed,
+                bad_regions: sum.bad_regions.clone(),
+            }
+        };
         // Une écriture en échec (cible pleine, disque USB débranché) ne doit
-        // jamais être présentée comme un succès. Idem si la source s'arrête
-        // avant sa taille annoncée.
-        if let Some(e) = write_error.or(flush_err) {
-            return finish(false, false, format!(
-                "Écriture de l'image interrompue après {:.2} GB : {} — l'image {} est incomplète, ne pas l'utiliser.",
-                bytes_done as f64 / 1_073_741_824.0, e, output_path
+        // jamais être présentée comme un succès.
+        if let Some(e) = outcome.as_ref().err().cloned().or(flush_err) {
+            return result(false, false, format!(
+                "{e} — {:.2} GB sauvés jusque-là. L'image et sa carte sont conservées : corrigez la destination puis relancez avec le même fichier pour reprendre.",
+                gb(sum.rescued_bytes)
             ));
         }
-        if bytes_done < total_bytes {
-            return finish(false, false, format!(
-                "Lecture du disque arrêtée à {:.2} GB sur {:.2} GB — image incomplète.",
-                bytes_done as f64 / 1_073_741_824.0, total_bytes as f64 / 1_073_741_824.0
+        if outcome.map(|o| o.cancelled).unwrap_or(false) || !sum.complete {
+            return result(false, true, format!(
+                "Arrêté à {:.2} % ({:.2} GB sauvés, {:.2} GB restent à lire). L'image et sa carte sont conservées : relancez avec le même fichier pour reprendre là où ça s'est arrêté. Cette image est INCOMPLÈTE.",
+                sum.rescued_percent, gb(sum.rescued_bytes), gb(sum.pending_bytes)
             ));
         }
-
-        finish(true, false, format!(
-            "{:.2} GB copiés en {:.0}s à {:.1} MB/s — {} bloc(s) de 64 Ko illisible(s){}.",
-            bytes_done as f64 / 1_073_741_824.0,
-            elapsed,
-            speed_mbs,
-            bad_sectors,
-            if bad_sectors > 0 { " (remplacés par des zéros dans l'image)" } else { "" }
-        ))
+        if sum.bad_bytes > 0 {
+            return result(true, false, format!(
+                "{:.2} % du disque sauvé ({:.2} GB). {} zone(s) illisible(s) totalisant {} Ko, laissées à zéro dans l'image et listées dans la carte.",
+                sum.rescued_percent, gb(sum.rescued_bytes), sum.bad_areas, sum.bad_bytes.div_ceil(1024)
+            ));
+        }
+        result(true, false, format!("Image complète : {:.2} GB, aucune zone illisible ({:.1} MB/s).", gb(sum.rescued_bytes), speed_mbs))
     }
 }
 
