@@ -9,7 +9,12 @@ import NCollapse from "@/components/ui/NCollapse.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import { AlertTriangle, Download, HeartPulse, RefreshCw } from "lucide-vue-next";
 import { saveTextFile } from "@/utils/saveReport";
-import { healthHtml, summaryRows, sizeLabel, LEVEL_LABEL, LEVEL_VARIANT, type DiskHealth } from "@/utils/diskHealthFormat";
+import NModal from "@/components/ui/NModal.vue";
+import JobInline from "@/components/shared/JobInline.vue";
+import {
+  healthHtml, summaryRows, sizeLabel, LEVEL_LABEL, LEVEL_VARIANT,
+  type CapacityCandidate, type CapacityResult, type DiskHealth, type Trust,
+} from "@/utils/diskHealthFormat";
 
 const notify = useNotificationStore();
 const disks = ref<DiskHealth[]>([]);
@@ -17,11 +22,57 @@ const loading = ref(false);
 const error = ref("");
 const loaded = ref(false);
 
+// ── Test de capacité réelle (disques externes uniquement) ──
+const candidates = ref<CapacityCandidate[]>([]);
+const capacity = ref<Record<number, CapacityResult>>({});
+const trustAfter = ref<Record<number, Trust>>({});
+const testTarget = ref<{ disk: DiskHealth; cand: CapacityCandidate } | null>(null);
+const typed = ref("");
+const testing = ref(false);
+
+function candidateFor(d: DiskHealth): CapacityCandidate | undefined {
+  return candidates.value.find((c) => c.number === d.index);
+}
+function trustOf(d: DiskHealth): Trust | null {
+  return trustAfter.value[d.index] ?? d.trust;
+}
+function askTest(d: DiskHealth) {
+  const cand = candidateFor(d);
+  if (!cand) return;
+  typed.value = "";
+  testTarget.value = { disk: d, cand };
+}
+async function runTest() {
+  const t = testTarget.value;
+  if (!t || testing.value) return;
+  testing.value = true;
+  try {
+    const r = await invoke<CapacityResult>("disk_capacity_test", { identity: t.cand.identity, confirmation: typed.value });
+    capacity.value = { ...capacity.value, [t.disk.index]: r };
+    testTarget.value = null;
+    try {
+      trustAfter.value = { ...trustAfter.value, [t.disk.index]: await invoke<Trust>("disk_trust_after_test", {
+        model: t.disk.model, serial: t.disk.serial, bus: t.disk.bus, sizeBytes: t.disk.size_bytes,
+        healthRead: t.disk.verdict_level !== "unknown", healthLevel: t.disk.verdict_level,
+        capacity: { declared_bytes: r.declared_bytes, validated_bytes: r.validated_bytes, verdict_level: r.verdict_level },
+      }) };
+    } catch { /* l'indice garde sa valeur d'avant test */ }
+    if (r.verdict_level === "bad") notify.error("Test de capacité", r.verdict);
+    else if (r.verdict_level === "ok") notify.success("Test de capacité", r.verdict);
+    else notify.warning("Test de capacité", r.verdict);
+  } catch (e: unknown) {
+    notify.error("Test de capacité", e instanceof Error ? e.message : String(e));
+  } finally {
+    testing.value = false;
+  }
+}
+
 async function load() {
   loading.value = true;
   error.value = "";
   try {
     disks.value = await invoke<DiskHealth[]>("get_disks_health");
+    candidates.value = await invoke<CapacityCandidate[]>("disk_capacity_candidates").catch(() => []);
     loaded.value = true;
   } catch (e: unknown) {
     disks.value = [];
@@ -80,6 +131,21 @@ onMounted(load);
         <NBadge :variant="LEVEL_VARIANT[d.verdict_level]">{{ LEVEL_LABEL[d.verdict_level] }}</NBadge>
       </div>
       <div class="dh-verdict">{{ d.verdict }}</div>
+
+      <div v-if="trustOf(d)" class="dh-trust">
+        <div class="dh-trust-head">
+          <span>Indice de confiance</span>
+          <NBadge :variant="LEVEL_VARIANT[trustOf(d)!.level]">{{ trustOf(d)!.score }} / 100 — {{ trustOf(d)!.label }}</NBadge>
+          <NButton v-if="candidateFor(d)" variant="secondary" size="sm" @click="askTest(d)">Tester la capacité réelle</NButton>
+        </div>
+        <ul><li v-for="(r, i) in trustOf(d)!.reasons" :key="i">{{ r }}</li></ul>
+        <div v-if="capacity[d.index]" class="dh-cap" :class="`dh-cap--${capacity[d.index].verdict_level}`">
+          <strong>{{ capacity[d.index].verdict }}</strong>
+          <div class="dh-map" :title="`${capacity[d.index].ok} bloc(s) validés, ${capacity[d.index].failed} en échec, ${capacity[d.index].skipped} non testés`">
+            <span v-for="(p, i) in capacity[d.index].points" :key="i" :class="`dh-pt dh-pt--${p}`" />
+          </div>
+        </div>
+      </div>
       <ul v-if="d.problems.length" class="dh-problems">
         <li v-for="(p, i) in d.problems" :key="i">{{ p }}</li>
       </ul>
@@ -115,6 +181,26 @@ onMounted(load);
         </div>
       </NCollapse>
     </article>
+
+    <NModal :open="testTarget !== null" title="Tester la capacité réelle" width="560px" @close="testing ? null : (testTarget = null)">
+      <div v-if="testTarget" class="dh-modal">
+        <p><strong>{{ testTarget.cand.name }}</strong> — {{ sizeLabel(testTarget.cand.size) }} annoncés (disque {{ testTarget.cand.number }}).</p>
+        <ul>
+          <li>Des blocs répartis sur tout le disque sont lus, remplacés par un motif, relus, puis <strong>remis à l'identique</strong>.</li>
+          <li>Les blocs d'origine sont d'abord consignés dans le dossier de NiTriTe : ils sont remis même en cas d'arrêt ou de plantage.</li>
+          <li>Le disque est démonté le temps du test (quelques minutes) : fermez les fichiers ouverts dessus et ne le débranchez pas.</li>
+          <li>Sur un disque contrefait, les données qu'il contient sont de toute façon déjà compromises.</li>
+        </ul>
+        <label class="dh-confirm">Pour confirmer, tapez <code>{{ testTarget.cand.confirmation }}</code>
+          <input v-model="typed" type="text" autocomplete="off" spellcheck="false" :disabled="testing" />
+        </label>
+        <JobInline kind="capacity-test" />
+        <div class="dh-modal-actions">
+          <NButton variant="ghost" size="sm" :disabled="testing" @click="testTarget = null">Annuler</NButton>
+          <NButton variant="warning" size="sm" :loading="testing" :disabled="typed.trim().toLowerCase() !== testTarget.cand.confirmation.toLowerCase()" @click="runTest">Lancer le test</NButton>
+        </div>
+      </div>
+    </NModal>
   </section>
 </template>
 
@@ -145,6 +231,24 @@ onMounted(load);
 .dh-value { color: var(--text-primary); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .dh-warn { color: var(--warning); }
 .dh-bad { color: var(--danger); }
+.dh-trust { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-secondary); }
+.dh-trust-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-primary); font-weight: 600; }
+.dh-trust-head .n-btn, .dh-trust-head button:last-child { margin-left: auto; }
+.dh-trust ul { margin: 6px 0 0 18px; padding: 0; }
+.dh-cap { margin-top: 8px; color: var(--text-primary); }
+.dh-cap--bad strong { color: var(--danger); }
+.dh-cap--ok strong { color: var(--success); }
+.dh-map { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; }
+.dh-pt { width: 8px; height: 8px; border-radius: 1px; background: var(--text-muted); }
+.dh-pt--ok { background: var(--success); }
+.dh-pt--mismatch, .dh-pt--write_error, .dh-pt--restore_failed { background: var(--danger); }
+.dh-pt--read_error { background: var(--warning); }
+.dh-modal { font-size: 12.5px; color: var(--text-primary); display: flex; flex-direction: column; gap: 10px; }
+.dh-modal p { margin: 0; }
+.dh-modal ul { margin: 0 0 0 18px; padding: 0; color: var(--text-secondary); line-height: 1.5; }
+.dh-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dh-confirm input { height: 30px; width: 90px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-tertiary); color: var(--text-primary); }
+.dh-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .dh-table-wrap { overflow-x: auto; }
 .dh-table { width: 100%; border-collapse: collapse; font-size: 11.5px; min-width: 620px; }
 .dh-table th, .dh-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--border); color: var(--text-primary); white-space: nowrap; }

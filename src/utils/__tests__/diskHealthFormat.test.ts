@@ -7,7 +7,7 @@ function disk(p: Partial<DiskHealth>): DiskHealth {
     method: "SMART (ATA)", error: "", smart_supported: true, smart_enabled: true, trim_supported: null, sata_speed: "6 Gbit/s",
     temperature_c: 35, power_on_hours: 8760, power_cycles: 100, life_remaining_percent: null, data_written_gb: null, data_read_gb: null,
     reallocated_sectors: 0, pending_sectors: 0, uncorrectable_sectors: 0, crc_errors: 0, verdict_level: "ok", verdict: "Correct", problems: [], notes: [],
-    attributes: [], nvme: null, ...p,
+    attributes: [], nvme: null, trust: null, ...p,
   };
 }
 

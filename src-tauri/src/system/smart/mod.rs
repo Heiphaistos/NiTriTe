@@ -7,6 +7,7 @@
 //! et la méthode de lecture (ou la raison de l'échec) est toujours indiquée.
 
 pub mod ata;
+pub mod capacity;
 pub mod cdb;
 pub mod nvme;
 #[cfg(target_os = "windows")]
@@ -56,6 +57,8 @@ pub struct DiskHealth {
     pub notes: Vec<String>,
     pub attributes: Vec<SmartAttr>,
     pub nvme: Option<NvmeHealth>,
+    /// Indice de confiance (sans test de capacité à ce stade).
+    pub trust: Option<capacity::Trust>,
 }
 
 pub fn bus_name(bus_type: u32) -> &'static str {
@@ -224,6 +227,15 @@ pub fn evaluate(d: &mut DiskHealth) {
     bad.extend(warn);
     d.problems = bad;
     d.notes = notes;
+    d.trust = Some(capacity::trust(&capacity::TrustInput {
+        model: &d.model,
+        serial: &d.serial,
+        bus: &d.bus,
+        size_bytes: d.size_bytes,
+        health_read: has_data,
+        health_level: level,
+        capacity: None,
+    }));
 }
 
 /// Identifiant du fabricant du pont USB dans un chemin de périphérique
@@ -280,6 +292,12 @@ pub fn render_text(disks: &[DiskHealth]) -> String {
         }
         for n in &d.notes {
             o.push_str(&format!("    · {n}\n"));
+        }
+        if let Some(t) = &d.trust {
+            o.push_str(&format!("  Indice de confiance: {} / 100 — {}\n", t.score, t.label));
+            for r in &t.reasons {
+                o.push_str(&format!("    · {r}\n"));
+            }
         }
         o.push_str(&format!("  Type               : {} — bus {}{}\n", d.kind, d.bus, if d.removable { " (amovible)" } else { "" }));
         o.push_str(&format!("  Numéro de série    : {}\n", if d.serial.is_empty() { "non fourni" } else { &d.serial }));

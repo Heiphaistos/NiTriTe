@@ -18,8 +18,15 @@ export interface DiskHealth {
   life_remaining_percent: number | null; data_written_gb: number | null; data_read_gb: number | null;
   reallocated_sectors: number | null; pending_sectors: number | null; uncorrectable_sectors: number | null; crc_errors: number | null;
   verdict_level: "ok" | "warn" | "bad" | "unknown"; verdict: string; problems: string[]; notes: string[];
-  attributes: SmartAttr[]; nvme: NvmeHealth | null;
+  attributes: SmartAttr[]; nvme: NvmeHealth | null; trust: Trust | null;
 }
+export interface Trust { score: number; level: "ok" | "warn" | "bad" | "unknown"; label: string; reasons: string[] }
+export type PointStatus = "ok" | "mismatch" | "read_error" | "write_error" | "restore_failed" | "skipped";
+export interface CapacityResult {
+  declared_bytes: number; validated_bytes: number; points: PointStatus[]; ok: number; failed: number; skipped: number;
+  restore_failures: number; cancelled: boolean; verdict_level: "ok" | "bad" | "unknown"; verdict: string;
+}
+export interface CapacityCandidate { identity: string; number: number; name: string; size: number; confirmation: string }
 
 export const NOT_PROVIDED = "non fourni";
 
