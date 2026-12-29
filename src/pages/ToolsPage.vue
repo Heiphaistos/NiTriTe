@@ -317,14 +317,7 @@ onMounted(() => {
 
 <template>
   <div class="tools-page">
-    <DiagBanner :icon="Wrench" title="Boîte à Outils" desc="Outils Windows intégrés et utilitaires système" color="teal" />
-
-    <div class="page-header">
-      <div>
-        <h1>Outils Systeme</h1>
-        <p class="page-subtitle">Lancer des outils de maintenance et diagnostic Windows</p>
-      </div>
-    </div>
+    <DiagBanner :icon="Wrench" title="Boîte à Outils" desc="Outils Windows intégrés : maintenance, diagnostic et utilitaires système" color="teal" />
 
     <div v-if="loading" class="loading-state">
       <NSpinner :size="32" />
@@ -477,7 +470,7 @@ onMounted(() => {
           </div>
 
           <div v-else class="empty-state">
-            Aucun outil trouve pour cette recherche.
+            Aucun outil trouvé pour cette recherche.
           </div>
         </template>
       </NTabs>

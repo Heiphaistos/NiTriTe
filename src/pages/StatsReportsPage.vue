@@ -407,7 +407,7 @@ onMounted(async () => {
     <div class="page-header">
       <div>
         <h1>Statistiques & Rapports</h1>
-        <p class="page-subtitle">Vue d'ensemble et generation de rapports systeme</p>
+        <p class="page-subtitle">Vue d'ensemble et génération de rapports système</p>
       </div>
       <div class="header-actions">
         <NButton variant="ghost" size="sm" @click="exportPDF" title="Imprimer / Exporter PDF">
@@ -464,7 +464,7 @@ onMounted(async () => {
         <div class="uptime-display">
           <Clock :size="20" style="color: var(--accent-primary)" />
           <div>
-            <span class="uptime-label">Uptime systeme</span>
+            <span class="uptime-label">Uptime système</span>
             <span class="uptime-value">{{ stats.uptime }}</span>
           </div>
         </div>

@@ -5,7 +5,7 @@ import {
   RefreshCw, ScanLine, FileText, FolderOpen,
   CircuitBoard, Wifi, Server, Shield, Activity, FolderTree,
   Users, History, Lock, Wrench, Gauge, Trash2, AlertTriangle,
-  Settings, Terminal, Bluetooth,
+  Settings, Terminal, Bluetooth, Tv, Cog,
 } from "lucide-vue-next";
 
 export interface TabDef   { id: string; label: string; icon: Component; groupId: string }
@@ -14,10 +14,10 @@ export interface GroupDef { id: string; label: string; icon: Component }
 export const TABS: TabDef[] = [
   // ── Matériel ──────────────────────────────────────
   { id: "os",            label: "Système OS",         icon: Monitor,       groupId: "hardware" },
-  { id: "bios",          label: "BIOS / UEFI",         icon: CircuitBoard,  groupId: "hardware" },
+  { id: "bios",          label: "BIOS / UEFI",         icon: Cog,           groupId: "hardware" },
   { id: "mobo",          label: "Carte Mère",           icon: CircuitBoard,  groupId: "hardware" },
   { id: "cpu",           label: "Processeur",           icon: Cpu,           groupId: "hardware" },
-  { id: "gpu",           label: "GPU",                  icon: Monitor,       groupId: "hardware" },
+  { id: "gpu",           label: "GPU",                  icon: Tv,            groupId: "hardware" },
   { id: "ram",           label: "RAM",                  icon: MemoryStick,   groupId: "hardware" },
   { id: "disks",         label: "Disques & Volumes",    icon: HardDrive,     groupId: "hardware" },
   // ── Périphériques ─────────────────────────────────
@@ -28,14 +28,15 @@ export const TABS: TabDef[] = [
   { id: "power",         label: "Énergie",              icon: Zap,           groupId: "devices"  },
   { id: "printers",      label: "Imprimantes",          icon: Printer,       groupId: "devices"  },
   { id: "bluetooth",     label: "Bluetooth",            icon: Bluetooth,     groupId: "devices"  },
+  { id: "tests-materiel", label: "Tests matériel",      icon: ScanLine,      groupId: "devices"  },
   // ── Réseau ────────────────────────────────────────
   { id: "network",       label: "Adaptateurs",          icon: Wifi,          groupId: "network"  },
   { id: "connections",   label: "Connexions TCP",        icon: Activity,      groupId: "network"  },
   { id: "outils-reseau", label: "Outils Réseau",        icon: Wifi,          groupId: "network"  },
   { id: "hosts",         label: "Fichier Hosts",         icon: FileText,      groupId: "network"  },
-  { id: "wsl",           label: "WSL / Linux",           icon: Terminal,      groupId: "network"  },
   // ── Système & Logiciels ───────────────────────────
   { id: "software",      label: "Applications",         icon: Package,       groupId: "system"   },
+  { id: "wsl",           label: "WSL / Linux",           icon: Terminal,      groupId: "system"   },
   { id: "env",           label: "Variables Env.",        icon: Server,        groupId: "system"   },
   { id: "startup",       label: "Démarrage",            icon: Play,          groupId: "system"   },
   { id: "processes",     label: "Processus",            icon: Activity,      groupId: "system"   },
@@ -59,9 +60,8 @@ export const TABS: TabDef[] = [
   { id: "certificats",   label: "Certificats",          icon: Lock,          groupId: "security" },
   // ── Outils & Diagnostic ──────────────────────────
   { id: "performances",  label: "Performances",         icon: Activity,      groupId: "tools"    },
-  { id: "perf-history",  label: "Historique Perf",      icon: Activity,      groupId: "tools"    },
+  { id: "perf-history",  label: "Historique Perf.",     icon: History,       groupId: "tools"    },
   { id: "benchmark",     label: "Benchmark",            icon: Gauge,         groupId: "tools"    },
-  { id: "tests-materiel", label: "Tests matériel",      icon: ScanLine,      groupId: "tools"    },
   { id: "bsod",          label: "BSOD",                 icon: AlertTriangle, groupId: "tools"    },
   { id: "reparation",    label: "Réparation",           icon: Wrench,        groupId: "tools"    },
   { id: "tools",         label: "Boîte à Outils",       icon: Globe,         groupId: "tools"    },

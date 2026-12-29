@@ -303,7 +303,7 @@ onMounted(loadActionHistory);
             <FileX :size="24" style="color: var(--warning)" />
           </div>
           <h3>Nettoyer fichiers temp</h3>
-          <p class="action-desc">Supprime les fichiers temporaires du systeme et des applications (TEMP, cache, prefetch).</p>
+          <p class="action-desc">Supprime les fichiers temporaires du système et des applications (TEMP, cache, prefetch).</p>
           <div v-if="tempFiles.done" class="action-result">
             <CheckCircle :size="14" style="color: var(--success)" />
             <span>{{ tempFiles.message }}</span>

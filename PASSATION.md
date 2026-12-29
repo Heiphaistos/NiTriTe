@@ -57,9 +57,16 @@ Unitaires : 732 tests Rust + 304 vitest + 56 Playwright, verts.
 - **Audit ergonomique du reste de l'app** → voir §5, chantier principal pour cette session.
 - Parcours agent web (`Build NiTriTe Agent`) : cassé sur `main` (agent 8.235.0 vs app 8.242.0), chantier séparé.
 
-## 5. Audit ergonomique du reste (à traiter)
+## 5. Audit ergonomique du reste → **voir `docs/AUDIT-ERGONOMIE.md`**
 
-Principe demandé par Momo : **on doit capter direct où sont les choses**. Organisation par tâche (« ce que je viens faire »), pas par technique.
+Audit complet (50 pages capturées, aucun débordement horizontal). **Déjà corrigé dans cette PR** (vérifié vue-tsc + vitest + Playwright) :
+- Diagnostic : WSL déplacé en *Système*, Tests matériel en *Périphériques* ; icônes différenciées (BIOS/GPU/Historique Perf) ; libellé « Historique Perf. » harmonisé.
+- Page Outils : double en-tête supprimé (héro conservé) + accents.
+- Accents des sous-titres/héros visibles corrigés (Stats, Terminal, ScanVirus, Drivers, Optimisations, Sauvegarde).
+
+**Reste** (détaillé dans le doc, avec emplacements et méthode sûre) : sweep des accents manquants (~30 fichiers, à faire **avec le compilateur**, pas de `sed` aveugle), harmonisation des en-têtes de page, arbitrage des doublons sidebar↔Diagnostic, cohérence FR/EN, généralisation des liens `?tab=`.
+
+### (Référence) Principe : organisation par tâche (« ce que je viens faire »), pas par technique.
 
 ### 5.1 Doublons sidebar ↔ onglets Diagnostic (même fonction à deux endroits)
 Une même chose est atteignable sous deux noms, parfois différents. À arbitrer (garder un seul point d'entrée, ou assumer le doublon avec le **même** libellé) :

@@ -346,7 +346,7 @@ checkDefenderStatus();
     <div class="page-header">
       <div>
         <h1>Scan Antivirus</h1>
-        <p class="page-subtitle">Protection et analyse de securite Windows</p>
+        <p class="page-subtitle">Protection et analyse de sécurité Windows</p>
       </div>
     </div>
 

@@ -335,7 +335,7 @@ onMounted(loadBackups);
     <div class="page-header">
       <div>
         <h1>Sauvegarde</h1>
-        <p class="page-subtitle">Sauvegardez la configuration de votre systeme</p>
+        <p class="page-subtitle">Sauvegardez la configuration de votre système</p>
       </div>
       <NButton variant="ghost" size="sm" @click="openBackupFolder">
         <FolderOpen :size="14" />
@@ -349,7 +349,7 @@ onMounted(loadBackups);
         <template #header>
           <div class="section-header">
             <Save :size="16" />
-            <span>Elements a sauvegarder</span>
+            <span>Éléments à sauvegarder</span>
             <div class="header-btns">
               <div class="preset-btns">
                 <button class="preset-btn preset-essential" @click="applyPreset('essential')" title="Sélection recommandée">Essentiel</button>
@@ -478,7 +478,7 @@ onMounted(loadBackups);
         <template #header>
           <div class="section-header">
             <FolderArchive :size="16" />
-            <span>Sauvegardes precedentes</span>
+            <span>Sauvegardes précédentes</span>
             <NButton variant="secondary" size="sm" :loading="backupsLoading" @click="loadBackups" style="margin-left: auto">
               <RefreshCw :size="14" />
             </NButton>
@@ -492,7 +492,7 @@ onMounted(loadBackups);
 
         <div v-else-if="previousBackups.length === 0" class="empty-state">
           <FolderArchive :size="32" style="color: var(--text-muted); opacity: 0.3" />
-          <p>Aucune sauvegarde trouvee</p>
+          <p>Aucune sauvegarde trouvée</p>
         </div>
 
         <div v-else class="backups-list">

@@ -388,7 +388,7 @@ onMounted(() => {
     <div class="page-header">
       <div>
         <h1>Drivers</h1>
-        <p class="page-subtitle">Liste des pilotes systeme installes</p>
+        <p class="page-subtitle">Liste des pilotes système installés</p>
       </div>
       <div class="header-actions">
         <div class="page-tabs">

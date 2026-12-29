@@ -220,7 +220,7 @@ onMounted(() => {
     <div class="page-header">
       <div>
         <h1>Terminal</h1>
-        <p class="page-subtitle">Executeur de commandes systeme</p>
+        <p class="page-subtitle">Exécuteur de commandes système</p>
       </div>
       <div class="header-actions">
         <!-- Shell selector -->
