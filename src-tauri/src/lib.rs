@@ -571,6 +571,7 @@ pub fn run() {
             // ═══ SAM editor ═══
             system::sam_editor::sam_list_users,
             system::sam_editor::sam_clear_password,
+            system::sam_editor::sam_unlink_microsoft,
             system::sam_editor::sam_set_enabled,
             system::sam_editor::sam_unlock,
             system::sam_editor::sam_set_admin,

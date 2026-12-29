@@ -563,6 +563,86 @@ pub(crate) fn blanchir_mot_de_passe(windows_dir: &str, rid: u32) -> Result<SamAc
     })
 }
 
+/// Valeurs qui rattachent un compte local à un compte Microsoft. Les retirer
+/// rend au compte son fonctionnement local (même profil, mêmes fichiers).
+const MS_LINK_VALUES: &[&str] = &["InternetUserName", "InternetUID", "InternetSID", "InternetProviderGUID", "InternetProviderName"];
+
+/// Valeurs de rattachement Microsoft présentes dans la sortie de `reg query <clé du compte>`.
+/// Seuls les noms connus sont retenus : rien d'autre ne sera supprimé.
+fn ms_link_values_present(reg_query_stdout: &str) -> Vec<&'static str> {
+    let names: Vec<&str> = reg_query_stdout
+        .lines()
+        .filter(|l| l.starts_with("    "))
+        .filter_map(|l| l.split_whitespace().next())
+        .collect();
+    MS_LINK_VALUES.iter().copied().filter(|k| names.iter().any(|n| n.eq_ignore_ascii_case(k))).collect()
+}
+
+/// Dissocie un compte de son compte Microsoft et retire son mot de passe :
+/// sauvegarde de la SAM, suppression des seules valeurs de rattachement,
+/// blanchiment, relecture.
+#[cfg(target_os = "windows")]
+pub(crate) fn dissocier_compte_microsoft(windows_dir: &str, rid: u32) -> Result<SamActionResult, NiTriTeError> {
+    let (guard, backup) = monter_ruche(windows_dir)?;
+    let key = user_key(rid);
+    let listed = execute_system_command("reg", &["query", &key], 20)?;
+    let present = ms_link_values_present(&listed.stdout);
+    if present.is_empty() {
+        drop(guard);
+        return Ok(SamActionResult {
+            success: false,
+            message: "Ce compte n'est pas lié à un compte Microsoft : rien n'a été modifié. Utilisez « MDP » pour retirer son mot de passe.".into(),
+            backup_path: backup,
+        });
+    }
+    let mut v = reg_read_binary(&key, "V")
+        .ok_or_else(|| NiTriTeError::System(format!("Valeur V introuvable pour le RID {rid}.")))?;
+    if !blank_password(&mut v) {
+        return Err(NiTriTeError::System("Valeur V trop courte (structure SAM inattendue) : rien n'a été modifié.".into()));
+    }
+    for name in &present {
+        let r = execute_system_command("reg", &["delete", &key, "/v", name, "/f"], 20)?;
+        if !r.success {
+            drop(guard);
+            return Err(NiTriTeError::System(format!(
+                "Suppression de {name} refusée ({}). La SAM peut être dans un état intermédiaire : restaurez la sauvegarde {backup}.",
+                r.stderr.trim()
+            )));
+        }
+    }
+    reg_write_binary(&key, "V", &v)?;
+    let after = execute_system_command("reg", &["query", &key], 20).map(|r| r.stdout).unwrap_or_default();
+    let relu = reg_read_binary(&key, "V");
+    drop(guard);
+    let unlinked = ms_link_values_present(&after).is_empty() && !after.trim().is_empty();
+    let blank = relu.as_deref().map(|b| !has_nt_hash(b) && u32_le(b, V_LMPW_LEN) == Some(0)).unwrap_or(false);
+    let ok = unlinked && blank;
+    Ok(SamActionResult {
+        success: ok,
+        message: if ok {
+            "Compte dissocié du compte Microsoft et mot de passe retiré : il s'ouvre maintenant sans mot de passe, comme un compte local (même profil, mêmes fichiers). \
+             Une fois dans Windows, définissez un mot de passe local (Paramètres > Comptes > Options de connexion). \
+             Si un code PIN Windows Hello existait, l'écran d'accueil peut encore le proposer : choisissez « Options de connexion » puis l'icône de mot de passe. \
+             OneDrive, le Store et la synchronisation devront être reconnectés par le client.".into()
+        } else {
+            format!("Échec : la relecture ne confirme pas la dissociation (lien retiré : {unlinked}, mot de passe vide : {blank}). Restaurez la sauvegarde si besoin.")
+        },
+        backup_path: backup,
+    })
+}
+
+#[tauri::command]
+pub async fn sam_unlink_microsoft(windows_dir: String, rid: u32) -> Result<SamActionResult, NiTriTeError> {
+    tokio::task::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        { dissocier_compte_microsoft(&windows_dir, rid) }
+        #[cfg(not(target_os = "windows"))]
+        { let _ = (windows_dir, rid); Err(NiTriTeError::System("Disponible sous Windows uniquement.".into())) }
+    })
+    .await
+    .map_err(|e| NiTriTeError::System(e.to_string()))?
+}
+
 /// Active un compte (efface le bit « désactivé ») : sauvegarde, écriture, relecture.
 #[cfg(target_os = "windows")]
 pub(crate) fn activer_compte(windows_dir: &str, rid: u32) -> Result<SamActionResult, NiTriTeError> {
@@ -855,6 +935,15 @@ mod tests {
     fn user(rid: u32, enabled: bool, admin: bool) -> SamUser {
         SamUser { username: format!("u{rid}"), rid, enabled, locked: false, is_admin: admin,
                   password_blank: false, is_builtin: false, is_microsoft_account: false }
+    }
+
+    #[test]
+    fn seules_les_valeurs_de_rattachement_microsoft_sont_visees() {
+        let out = "\r\nHKEY_LOCAL_MACHINE\\NITRITE_SAM\\SAM\\Domains\\Account\\Users\\000003E9\r\n    F    REG_BINARY    0300\r\n    V    REG_BINARY    0000\r\n    InternetUserName    REG_BINARY    6100\r\n    internetuid    REG_BINARY    00\r\n    InternetProviderGUID    REG_BINARY    00\r\n    UserPasswordHint    REG_BINARY    00\r\n    InternetQuelqueChose    REG_BINARY    00\r\n";
+        assert_eq!(ms_link_values_present(out), vec!["InternetUserName", "InternetUID", "InternetProviderGUID"]);
+        // Compte local ordinaire : rien à retirer, donc rien ne sera supprimé.
+        assert!(ms_link_values_present("    F    REG_BINARY    0300\r\n    V    REG_BINARY    0000\r\n").is_empty());
+        assert!(ms_link_values_present("").is_empty());
     }
 
     #[test]

@@ -3,7 +3,7 @@ import { ref, watch } from "vue";
 import { invoke } from "@/utils/invoke";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import NButton from "@/components/ui/NButton.vue";
-import { Users, ShieldCheck, ShieldOff, KeyRound, Lock, Unlock, Trash2, Power, UserPlus } from "lucide-vue-next";
+import { Users, ShieldCheck, ShieldOff, KeyRound, Lock, Unlock, Trash2, Power, UserPlus, Unlink } from "lucide-vue-next";
 
 interface RepairResult { success: boolean; output: string; command: string; }
 interface SamUser {
@@ -98,9 +98,14 @@ async function act(u: SamUser, cmd: string, question: string, call: () => Promis
 const clearPwd = (u: SamUser) =>
   act(u, "sam_clear_password",
     u.is_microsoft_account
-      ? "Ce compte est lié à un compte Microsoft : blanchir le mot de passe local ne suffit généralement pas (connexion par mot de passe en ligne ou PIN). Mieux vaut activer et promouvoir un compte local. Blanchir quand même ?"
+      ? "Ce compte est lié à un compte Microsoft : blanchir le mot de passe local seul ne suffit généralement pas. Utilisez plutôt le bouton « Dissocier » (retire le lien Microsoft ET le mot de passe). Blanchir quand même sans dissocier ?"
       : "Faire SAUTER (blanchir) le mot de passe ? Le compte se connectera sans mot de passe.",
     () => invoke<SamActionResult>("sam_clear_password", { windowsDir: dir.value, rid: u.rid }));
+
+const unlinkMicrosoft = (u: SamUser) =>
+  act(u, "sam_unlink_microsoft",
+    "DISSOCIER ce compte de son compte Microsoft et retirer son mot de passe ?\n\nLe compte devient un compte local (même profil, mêmes fichiers) et s'ouvre sans mot de passe. Un mot de passe local pourra être défini ensuite depuis Windows. OneDrive, le Store et la synchronisation devront être reconnectés par le client. La SAM est sauvegardée avant modification.",
+    () => invoke<SamActionResult>("sam_unlink_microsoft", { windowsDir: dir.value, rid: u.rid }));
 
 const toggleEnabled = (u: SamUser) =>
   act(u, "sam_set_enabled", u.enabled ? "Désactiver ce compte ?" : "Activer ce compte ?",
@@ -173,6 +178,9 @@ async function tryCreate() {
         <div class="user-actions">
           <NButton size="sm" variant="secondary" :loading="busyRid === u.rid" title="Blanchir le mot de passe" @click="clearPwd(u)">
             <KeyRound :size="14" /> MDP
+          </NButton>
+          <NButton v-if="u.is_microsoft_account" size="sm" variant="secondary" :loading="busyRid === u.rid" title="Retirer le lien avec le compte Microsoft et le mot de passe : le compte redevient local" @click="unlinkMicrosoft(u)">
+            <Unlink :size="14" /> Dissocier
           </NButton>
           <NButton size="sm" variant="ghost" :loading="busyRid === u.rid" :title="u.enabled ? 'Désactiver' : 'Activer'" @click="toggleEnabled(u)">
             <Power :size="14" /> {{ u.enabled ? 'Désactiver' : 'Activer' }}
