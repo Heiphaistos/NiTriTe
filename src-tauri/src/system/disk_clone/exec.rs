@@ -490,14 +490,16 @@ fn copy_raw(job: &JobHandle, source: &DiskEntry, sp: &PartEntry, target: &DiskEn
     }
     let device = source_device(source, sp);
     let mut reader = VolReader::open(&device)?;
-    // Volume utilisé (Windows en marche) : lecture depuis un instantané.
+    // Volume utilisé : s'il appartient au Windows en marche, lecture depuis un
+    // instantané temporaire. Sur tout autre disque (celui d'un client en
+    // boîtier, par exemple) on ne crée PAS d'instantané : cela écrirait dessus.
     let mut _snapshot = None;
     if !reader.lock() {
-        if sp.part.fs == "NTFS" && !sp.vol_path.is_empty() {
+        if sp.part.fs == "NTFS" && !sp.vol_path.is_empty() && live_system(source) {
             job.set_message(format!("Partition {} en cours d'utilisation : création d'un instantané…", sp.part.number));
             let snap = Snapshot::create(&sp.vol_path)?;
             reader = VolReader::open(&snap.device)?;
-            rep.note = "Lue depuis un instantané (volume en cours d'utilisation).".into();
+            rep.note = SNAPSHOT_NOTE.into();
             _snapshot = Some(snap);
         } else if sp.part.fs.is_empty() {
             // Pas de système de fichiers monté : rien n'y écrit.
@@ -537,7 +539,14 @@ fn copy_raw(job: &JobHandle, source: &DiskEntry, sp: &PartEntry, target: &DiskEn
     Ok(true)
 }
 
-fn copy_files(job: &JobHandle, sp: &PartEntry, tp: &TargetPart, pp: &PlanPart, rep: &mut PartReport) -> Result<bool, String> {
+const SNAPSHOT_NOTE: &str = "Lue depuis un instantané temporaire de Windows (créé pour la copie, supprimé à la fin).";
+
+/// Le disque source est celui du Windows en cours d'exécution.
+fn live_system(source: &DiskEntry) -> bool {
+    source.is_system || source.is_boot
+}
+
+fn copy_files(job: &JobHandle, source: &DiskEntry, sp: &PartEntry, tp: &TargetPart, pp: &PlanPart, rep: &mut PartReport) -> Result<bool, String> {
     if tp.vol_path.is_empty() {
         return Err(format!("La partition {} a été créée mais Windows n'y donne pas accès.", tp.number));
     }
@@ -548,16 +557,19 @@ fn copy_files(job: &JobHandle, sp: &PartEntry, tp: &TargetPart, pp: &PlanPart, r
     } else {
         return Err(format!("Windows ne donne pas accès au contenu de la partition {}.", sp.part.number));
     };
-    // Volume en cours d'utilisation (verrouillage refusé) : lecture depuis un instantané.
+    // Volume du Windows en marche (verrouillage refusé) : lecture depuis un
+    // instantané temporaire. Jamais sur un autre disque : cela écrirait dessus.
     let mut _snapshot = None;
     let mut root = src_root.clone();
     let in_use = VolReader::open(src_root.trim_end_matches('\\')).map(|r| !r.lock()).unwrap_or(false);
-    if in_use && sp.part.fs == "NTFS" {
+    if in_use && sp.part.fs == "NTFS" && live_system(source) {
         job.set_message(format!("Partition {} en cours d'utilisation : création d'un instantané…", sp.part.number));
         let snap = Snapshot::create(&src_root)?;
         root = format!(r"{}\", snap.device);
-        rep.note = "Lue depuis un instantané (volume en cours d'utilisation).".into();
+        rep.note = SNAPSHOT_NOTE.into();
         _snapshot = Some(snap);
+    } else if in_use {
+        rep.note = "Des fichiers étaient ouverts sur cette partition pendant la copie : ceux qui n'ont pas pu être lus sont listés.".into();
     }
     let opts = files::Options { ntfs_target: pp.fs == "NTFS", exclude_root: files::WINDOWS_ROOT_EXCLUSIONS };
     let mut progress = JobProgress(job);
@@ -625,7 +637,7 @@ pub fn run_clone(job: &JobHandle, source: &DiskEntry, target: &DiskEntry, plan: 
         let outcome = match pp.method {
             CopyMethod::None => Ok(true),
             CopyMethod::UsedClusters | CopyMethod::Raw => copy_raw(job, source, sp, target, tp, pp, &mut rep),
-            CopyMethod::Files => copy_files(job, sp, tp, pp, &mut rep),
+            CopyMethod::Files => copy_files(job, source, sp, tp, pp, &mut rep),
         };
         match outcome {
             Ok(true) => {

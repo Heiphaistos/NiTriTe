@@ -101,7 +101,8 @@ onMounted(load);
       <HardDrive :size="14" />
       <span>
         Copie <strong>toutes les partitions</strong> (démarrage EFI ou MBR, Windows, récupération, données — NTFS, FAT32, exFAT) vers un autre
-        disque, plus grand ou plus petit, interne ou en boîtier USB. Le disque source n'est <strong>jamais modifié</strong>.
+        disque, plus grand ou plus petit, interne ou en boîtier USB. Le disque source n'est <strong>jamais modifié</strong> : il n'est ouvert qu'en lecture
+        (si c'est le disque du Windows en marche, Windows crée un instantané temporaire le temps de la copie, puis le supprime).
       </span>
     </div>
 
