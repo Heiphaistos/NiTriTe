@@ -2,6 +2,7 @@
  * useDiagnosticExport — Scan système + génération de rapports (HTML/TXT/MD/JSON)
  * Extrait de DiagnosticPage.vue pour réduire la taille du fichier orchestrateur.
  */
+import type { DiskHealth } from "@/utils/diskHealthFormat";
 import { ref, onUnmounted } from "vue";
 
 const escHtml = (s: unknown): string =>
@@ -131,9 +132,16 @@ export function useDiagnosticExport(state: DiagnosticState, navigateToScan: () =
   }
 
   // ── Preload export data ────────────────────────────────────────────────────
+  // Santé détaillée des disques (table SMART complète, NVMe, boîtiers USB),
+  // lue une fois par export et jointe à tous les formats.
+  let disksHealth: DiskHealth[] = [];
+  let disksHealthText = "";
+
   async function preloadExportData() {
     const s = state;
     await Promise.all([
+      invoke<DiskHealth[]>("get_disks_health").then(v => { disksHealth = v ?? []; }).catch(() => { disksHealth = []; }),
+      invoke<string>("get_disks_health_report").then(v => { disksHealthText = v ?? ""; }).catch(() => { disksHealthText = ""; }),
       cachedInvoke<SysInfo>("get_system_info").then(v => { if (v) s.sysInfo.value = v; }).catch(() => {}),
       cachedInvoke<BiosInfo>("get_bios_info").then(v => { if (v) s.biosInfo.value = v; }).catch(() => {}),
       cachedInvoke<MoboDetailed>("get_motherboard_detailed").then(v => { if (v) s.moboInfo.value = v; }).catch(() => {}),
@@ -294,6 +302,7 @@ export function useDiagnosticExport(state: DiagnosticState, navigateToScan: () =
       bitlocker_raw: bde || null,
       bitlocker_volumes: s.scanResult.value?.bitlocker_volumes || null,
       scan: s.scanResult.value, problems: s.scanProblems.value,
+      disks_health: disksHealth,
     };
     await writeExport("diagnostic.json", JSON.stringify(payload, null, 2), "json");
   }
@@ -435,6 +444,7 @@ export function useDiagnosticExport(state: DiagnosticState, navigateToScan: () =
     } else if (s.scanResult.value) {
       lines.push("[ ÉTAT GLOBAL ]", "  ✓ Aucun problème critique détecté", "");
     }
+    if (disksHealthText) lines.push(disksHealthText, "");
     lines.push("═══════════════════════════════════════════",
       "  Fin du rapport — NiTriTe",
       `  Généré le ${new Date().toLocaleString()}`,
@@ -549,6 +559,8 @@ ${l.office_name ? `<div class="kv"><span class="k">${escHtml(l.office_name)} —
         h += `<tr><td><code>${escHtml(u.hotfix_id)}</code></td><td>${escHtml(u.description || "—")}</td><td>${escHtml(u.installed_on || "—")}</td></tr>`;
       h += `</table></div>`;
     }
+    if (disksHealthText)
+      h += `<div class="section"><h2>Santé détaillée des disques</h2><pre style="white-space:pre-wrap;font-size:11px">${escHtml(disksHealthText)}</pre></div>`;
     h += `<div style="text-align:center;margin-top:20px;color:#475569;font-size:11px">Rapport généré par NiTriTe — ${new Date().toLocaleString()}</div></body></html>`;
     await writeExport("diagnostic.html", h, "html");
   }
@@ -615,6 +627,7 @@ ${l.office_name ? `<div class="kv"><span class="k">${escHtml(l.office_name)} —
       lines.push("## ⚠ Problèmes détectés", ...s.scanProblems.value.map(p => `- ${p}`), "");
     else if (s.scanResult.value)
       lines.push("## ✅ Aucun problème critique", "");
+    if (disksHealthText) lines.push("## Santé détaillée des disques", "```", disksHealthText.trimEnd(), "```", "");
     await writeExport("diagnostic.md", lines.join("\n"), "md");
   }
   async function exportMd() {

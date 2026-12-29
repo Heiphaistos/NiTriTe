@@ -86,6 +86,24 @@ fn embedded_catalog_loads_and_is_valid() {
 }
 
 #[test]
+fn no_catalog_command_writes_markers_on_the_client_pc() {
+    assert_eq!(
+        relocate_markers("$mk=\"$env:ProgramData\\ForgeOpti\\appx\\x.was\"; Test-Path \"$env:PROGRAMDATA\\forgeopti\\feat\""),
+        "$mk=\"$env:NITRITE_DATA\\marqueurs\\appx\\x.was\"; Test-Path \"$env:NITRITE_DATA\\marqueurs\\feat\""
+    );
+    for t in catalog().as_ref().unwrap() {
+        for op in &t.ops {
+            if let Op::Cmd { apply, revert } = op {
+                for s in [apply, revert] {
+                    let l = s.to_lowercase();
+                    assert!(!l.contains("programdata\\forgeopti") && !l.contains("programdata\\nitrite"), "{} écrit encore sous ProgramData", t.id);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn presets_never_contain_protected_or_advanced() {
     let all = catalog().as_ref().unwrap();
     for name in ["oneclick", "gaming", "bureautique", "hybride", "confidentialite"] {

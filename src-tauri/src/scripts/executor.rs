@@ -194,7 +194,9 @@ fn execute_script_inner(
             // Timeout — tuer le processus
             #[cfg(target_os = "windows")]
             let _ = Command::new("taskkill")
-                .args(["/F", "/PID", &pid.to_string()])
+                // /T : tout l'arbre. Sans lui, ce que le script avait lancé (chkdsk,
+                // dism, un autre PowerShell…) restait en vie, invisible, sur le PC.
+                .args(["/F", "/T", "/PID", &pid.to_string()])
                 .creation_flags(0x08000000)
                 .spawn();
             tracing::warn!("execute_script: timeout {}s dépassé (pid={})", SCRIPT_TIMEOUT_SECS, pid);

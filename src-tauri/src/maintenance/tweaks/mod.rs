@@ -35,8 +35,13 @@ if (-not (Get-Command winget -EA 0)) {
 "#;
 
 fn run_ps(script: &str, timeout_secs: u64) -> Result<String, String> {
+    use crate::utils::ps::PsEsc;
     use base64::Engine as _;
-    let full = format!("{PS_PRELUDE}{script}");
+    // $env:NITRITE_DATA : là où les commandes du catalogue rangent leurs
+    // marqueurs d'annulation (voir `core::relocate_markers`).
+    let data = data_dir();
+    let _ = std::fs::create_dir_all(&data);
+    let full = format!("$env:NITRITE_DATA='{}'\n{PS_PRELUDE}{script}", data.to_string_lossy().ps_esc());
     let utf16: Vec<u8> = full.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
     let encoded = base64::engine::general_purpose::STANDARD.encode(utf16);
     let out = crate::maintenance::commands::execute_system_command(
@@ -162,11 +167,29 @@ impl Sys for WindowsSys {
     }
 }
 
-/// L'état vit sur le PC du client, pas à côté de NiTriTe : un réglage appliqué
-/// aujourd'hui depuis une clé USB reste annulable à la prochaine visite.
+/// Identifiant de ce PC (MachineGuid de Windows) : range l'état par machine.
+fn machine_id() -> String {
+    reg::get("HKLM", "SOFTWARE\\Microsoft\\Cryptography", "MachineGuid")
+        .ok()
+        .flatten()
+        .map(|v| {
+            let units: Vec<u16> = v.bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            String::from_utf16_lossy(&units).trim_end_matches('\0').trim().to_string()
+        })
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "inconnu".to_string())
+}
+
+/// Dossier des réglages de CE PC, à côté de NiTriTe : aucune trace n'est
+/// laissée sur la machine du client. Contrepartie assumée : un réglage
+/// appliqué depuis une clé USB s'annule depuis cette même clé (le point de
+/// restauration Windows reste le filet si la clé n'est plus là).
+fn data_dir() -> PathBuf {
+    crate::utils::paths::machine_data_dir(&machine_id()).join("reglages")
+}
+
 fn state_file() -> PathBuf {
-    let base = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\ProgramData"));
-    base.join("NiTriTe").join("reglages").join("etat.json")
+    data_dir().join("etat.json")
 }
 
 fn windows_build() -> u32 {

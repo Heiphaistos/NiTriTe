@@ -190,8 +190,8 @@ onMounted(load);
 
     <p class="tw-intro">
       Les interrupteurs ne changent rien tout de suite : ils préparent une sélection que vous relisez avant d'appliquer.
-      Un point de restauration est créé avant le premier changement, la valeur d'origine de chaque réglage est mémorisée
-      sur ce PC, et chaque réglage peut être annulé plus tard, même depuis une autre copie de NiTriTe.
+      Un point de restauration est créé avant le premier changement. La valeur d'origine de chaque réglage est mémorisée
+      dans le dossier de NiTriTe (rien n'est écrit sur ce PC) : un réglage s'annule plus tard depuis cette même copie de NiTriTe.
     </p>
 
     <div v-if="loading && !overview" class="tw-state"><NSpinner :size="16" /> Lecture des réglages…</div>

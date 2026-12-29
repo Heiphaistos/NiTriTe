@@ -49,6 +49,31 @@ pub fn exports_dir() -> PathBuf {
     dir
 }
 
+/// Nom de dossier sûr à partir d'un identifiant quelconque (GUID machine,
+/// numéro de série de volume) : lettres, chiffres et tirets uniquement.
+pub fn safe_component(raw: &str) -> String {
+    let s: String = raw.trim().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
+    if s.is_empty() { "inconnu".to_string() } else { s.to_lowercase() }
+}
+
+/// Dossier des données propres à UN PC dépanné (valeurs d'origine des réglages,
+/// sauvegardes de sa base de comptes…), rangé à côté de NiTriTe et non sur le
+/// PC du client : rien ne reste sur sa machine, et ce qui a été fait reste
+/// annulable depuis la même clé à la prochaine visite.
+pub fn machine_data_dir(machine_id: &str) -> PathBuf {
+    let dir = config_dir().join("machines").join(safe_component(machine_id));
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// Le dossier de NiTriTe survit-il à un redémarrage ? Faux quand NiTriTe tourne
+/// depuis le disque virtuel d'un WinPE (lecteur du système en mémoire).
+pub fn app_root_is_persistent() -> bool {
+    let root = app_root_dir().to_string_lossy().to_uppercase();
+    let system = std::env::var("SystemDrive").unwrap_or_default().to_uppercase();
+    !(system == "X:" && root.starts_with("X:"))
+}
+
 /// Dossier de telechargements
 pub fn downloads_dir() -> PathBuf {
     let dir = app_root_dir().join("downloads");

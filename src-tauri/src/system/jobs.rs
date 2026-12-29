@@ -563,6 +563,61 @@ pub fn dismiss(id: &str) -> bool {
 }
 
 /// Vrai si au moins une opération est encore en cours (fermeture de l'application).
+/// Demande l'arrêt de toutes les opérations en cours qui peuvent l'être et tue
+/// leurs processus. Appelé à la fermeture : rien ne doit continuer à tourner
+/// sans fenêtre. Les opérations non interruptibles (réparation de système de
+/// fichiers) ne sont pas touchées.
+pub fn cancel_all() -> usize {
+    let active: Vec<Arc<JobInner>> = {
+        let r = lock(registry());
+        r.jobs.values().filter(|j| !lock(&j.text).status.is_finished()).cloned().collect()
+    };
+    active.iter().filter(|j| j.request_cancel()).count()
+}
+
+/// Processus des opérations en cours qu'il ne faut PAS interrompre.
+fn uninterruptible_pids() -> Vec<u32> {
+    let r = lock(registry());
+    r.jobs
+        .values()
+        .filter(|j| !j.can_cancel && !lock(&j.text).status.is_finished())
+        .map(|j| j.pid.load(Ordering::SeqCst))
+        .filter(|p| *p != 0)
+        .collect()
+}
+
+/// Outils en ligne de commande que NiTriTe lance sans fenêtre. Ce sont les
+/// seuls processus enfants arrêtés à la fermeture : un programme que le
+/// technicien a ouvert depuis NiTriTe (outil portable, installeur visible)
+/// n'en fait pas partie et continue de tourner.
+const HIDDEN_HELPERS: &[&str] = &[
+    "powershell.exe", "pwsh.exe", "cmd.exe", "conhost.exe", "robocopy.exe", "wbadmin.exe", "reg.exe",
+    "netsh.exe", "wmic.exe", "manage-bde.exe", "sfc.exe", "dism.exe", "chkdsk.exe", "powercfg.exe",
+    "diskpart.exe", "bcdedit.exe", "vssadmin.exe", "schtasks.exe", "sc.exe", "net.exe", "net1.exe",
+];
+
+pub fn is_hidden_helper(process_name: &str) -> bool {
+    HIDDEN_HELPERS.contains(&process_name.to_lowercase().as_str())
+}
+
+/// Tue (avec leur descendance) les outils sans fenêtre encore attachés à
+/// NiTriTe, sauf ceux d'une opération non interruptible. Renvoie le nombre de
+/// processus arrêtés.
+pub fn kill_hidden_children() -> usize {
+    let keep = uninterruptible_pids();
+    let me = sysinfo::Pid::from_u32(std::process::id());
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let mut killed = 0;
+    for (pid, proc_) in sys.processes() {
+        if proc_.parent() == Some(me) && !keep.contains(&pid.as_u32()) && is_hidden_helper(&proc_.name().to_string_lossy()) {
+            process_ctl::kill_tree(pid.as_u32());
+            killed += 1;
+        }
+    }
+    killed
+}
+
 pub fn any_active() -> bool {
     let r = lock(registry());
     r.jobs.values().any(|j| !lock(&j.text).status.is_finished())
@@ -700,6 +755,29 @@ mod tests {
         assert!(speed > 1_000_000.0 && speed < 6_000_000.0, "vitesse plausible : {speed}");
         let eta = s.eta_secs.expect("temps restant");
         assert!((1..=6).contains(&eta), "eta plausible : {eta}");
+    }
+
+    #[test]
+    fn seuls_les_outils_sans_fenetre_sont_arretes_a_la_fermeture() {
+        assert!(is_hidden_helper("powershell.exe") && is_hidden_helper("PowerShell.EXE") && is_hidden_helper("robocopy.exe"));
+        // Ce que le technicien a lancé lui-même n'est jamais tué.
+        for kept in ["CrystalDiskInfo64.exe", "setup.exe", "explorer.exe", "msedgewebview2.exe", "llama-server.exe", "notepad.exe"] {
+            assert!(!is_hidden_helper(kept), "{kept}");
+        }
+    }
+
+    #[test]
+    fn la_fermeture_n_arrete_pas_une_operation_non_interruptible() {
+        let libre = start_with("test", "copie", true, silent());
+        let fixe = start_with_opts("test", "chkdsk /f", false, false, silent());
+        fixe.attach_process(4_000_000_123);
+        assert!(cancel_all() >= 1);
+        assert!(libre.is_cancelled());
+        assert!(!fixe.is_cancelled());
+        assert!(uninterruptible_pids().contains(&4_000_000_123));
+        libre.cancelled("stop");
+        fixe.done("ok");
+        assert!(!uninterruptible_pids().contains(&4_000_000_123));
     }
 
     #[test]

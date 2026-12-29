@@ -11,8 +11,8 @@
   "ops": [
    {
     "type": "cmd",
-    "apply": "$ErrorActionPreference='Stop'; $d=\"$env:ProgramData\\NiTriTe\\reglages\"; $mk=Join-Path $d 'ipv6-cartes.txt'; New-Item $d -ItemType Directory -Force | Out-Null; $on=@(Get-NetAdapterBinding -ComponentID ms_tcpip6 | Where-Object { $_.Enabled }); if (-not (Test-Path $mk)) { Set-Content -Path $mk -Value @($on | ForEach-Object { $_.Name }) -Encoding UTF8 }; foreach ($b in $on) { Disable-NetAdapterBinding -Name $b.Name -ComponentID ms_tcpip6 }",
-    "revert": "$ErrorActionPreference='Stop'; $mk=\"$env:ProgramData\\NiTriTe\\reglages\\ipv6-cartes.txt\"; if (-not (Test-Path $mk)) { exit 0 }; foreach ($n in @(Get-Content $mk -Encoding UTF8 | Where-Object { $_ })) { if (Get-NetAdapter -Name $n -ErrorAction SilentlyContinue) { Enable-NetAdapterBinding -Name $n -ComponentID ms_tcpip6 } }; Remove-Item $mk -Force"
+    "apply": "$ErrorActionPreference='Stop'; $d=$env:NITRITE_DATA; $mk=Join-Path $d 'ipv6-cartes.txt'; New-Item $d -ItemType Directory -Force | Out-Null; $on=@(Get-NetAdapterBinding -ComponentID ms_tcpip6 | Where-Object { $_.Enabled }); if (-not (Test-Path $mk)) { Set-Content -Path $mk -Value @($on | ForEach-Object { $_.Name }) -Encoding UTF8 }; foreach ($b in $on) { Disable-NetAdapterBinding -Name $b.Name -ComponentID ms_tcpip6 }",
+    "revert": "$ErrorActionPreference='Stop'; $mk=Join-Path $env:NITRITE_DATA 'ipv6-cartes.txt'; if (-not (Test-Path $mk)) { exit 0 }; foreach ($n in @(Get-Content $mk -Encoding UTF8 | Where-Object { $_ })) { if (Get-NetAdapter -Name $n -ErrorAction SilentlyContinue) { Enable-NetAdapterBinding -Name $n -ComponentID ms_tcpip6 } }; Remove-Item $mk -Force"
    }
   ]
  },

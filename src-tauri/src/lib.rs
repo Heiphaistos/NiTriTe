@@ -301,6 +301,8 @@ pub fn run() {
             debloat_enable_trim,
             debloat_remove_bloatware,
             maintenance::debloat::debloat_run_extra,
+            system::smart::get_disks_health,
+            system::smart::get_disks_health_report,
             maintenance::tweaks::tweaks_list,
             maintenance::tweaks::tweaks_preview,
             maintenance::tweaks::tweaks_preset,

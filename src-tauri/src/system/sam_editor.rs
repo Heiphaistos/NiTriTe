@@ -155,18 +155,65 @@ fn garde_dernier_admin(users: &[SamUser], rid: u32, after: Option<(bool, bool)>)
     Ok(())
 }
 
-/// Dossier des sauvegardes de la SAM, sur le volume de l'installation visée.
-fn dossier_sauvegardes(windows_dir: &str) -> String {
+/// Dossier de repli : sur le volume de l'installation visée, à côté de la SAM.
+fn dossier_sur_le_client(windows_dir: &str) -> String {
     format!("{}\\System32\\config\\NiTriTe-sauvegardes", windows_dir.trim_end_matches('\\'))
 }
 
+/// Numéro de série de volume dans la sortie de `vol D:` (« XXXX-XXXX »),
+/// quelle que soit la langue de Windows.
+pub(crate) fn parse_vol_serial(out: &str) -> Option<String> {
+    out.split(|c: char| !(c.is_ascii_hexdigit() || c == '-'))
+        .find(|w| w.len() == 9 && w.as_bytes()[4] == b'-' && w.chars().filter(|c| c.is_ascii_hexdigit()).count() == 8)
+        .map(|w| w.to_uppercase())
+}
+
+#[cfg(target_os = "windows")]
+fn serie_du_volume(windows_dir: &str) -> String {
+    let drive: String = windows_dir.chars().take(2).collect();
+    execute_system_command("cmd", &["/C", "vol", &drive], 15)
+        .ok()
+        .and_then(|r| parse_vol_serial(&r.stdout))
+        .unwrap_or_else(|| "volume-inconnu".to_string())
+}
+#[cfg(not(target_os = "windows"))]
+fn serie_du_volume(_windows_dir: &str) -> String { "volume-inconnu".to_string() }
+
+/// Dossiers où chercher les sauvegardes de la SAM d'une installation, le
+/// premier étant celui où l'on écrit.
+///
+/// Règle « aucune trace chez le client » : la sauvegarde va dans le dossier de
+/// NiTriTe (clé USB du technicien), rangée par numéro de série du volume.
+/// Exception : quand NiTriTe tourne depuis le disque en mémoire d'un WinPE, ce
+/// dossier disparaît au redémarrage — la sauvegarde est alors écrite à côté de
+/// la SAM, sur le disque du client. Une sauvegarde perdue serait pire qu'une trace.
+fn dossiers_sauvegardes(windows_dir: &str) -> Vec<String> {
+    let client = dossier_sur_le_client(windows_dir);
+    if crate::utils::paths::app_root_is_persistent() {
+        let ici = crate::utils::paths::backups_dir()
+            .join("sam")
+            .join(crate::utils::paths::safe_component(&serie_du_volume(windows_dir)));
+        vec![ici.to_string_lossy().into_owned(), client]
+    } else {
+        vec![client]
+    }
+}
+
 /// Une sauvegarde à restaurer doit être un fichier `SAM_<horodatage>` situé
-/// directement dans le dossier des sauvegardes de CETTE installation.
-fn sauvegarde_valide(windows_dir: &str, backup_path: &str) -> bool {
-    let dir = dossier_sauvegardes(windows_dir).to_lowercase();
+/// directement dans l'un des dossiers de sauvegarde de CETTE installation.
+fn sauvegarde_dans(dirs: &[String], backup_path: &str) -> bool {
     let p = backup_path.replace('/', "\\").to_lowercase();
-    let Some(rest) = p.strip_prefix(&format!("{dir}\\")) else { return false };
-    rest.strip_prefix("sam_").map(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).unwrap_or(false)
+    dirs.iter().any(|dir| {
+        let dir = dir.replace('/', "\\").trim_end_matches('\\').to_lowercase();
+        p.strip_prefix(&format!("{dir}\\"))
+            .and_then(|rest| rest.strip_prefix("sam_"))
+            .map(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            .unwrap_or(false)
+    })
+}
+
+fn sauvegarde_valide(windows_dir: &str, backup_path: &str) -> bool {
+    sauvegarde_dans(&dossiers_sauvegardes(windows_dir), backup_path)
 }
 
 fn extract_username(v: &[u8]) -> String {
@@ -350,13 +397,12 @@ fn sam_path(windows_dir: &str) -> String {
 
 /// Sauvegarde horodatée de la ruche SAM AVANT toute écriture. Échec = écriture refusée.
 ///
-/// Elle est écrite sur le volume de l'installation visée, à côté de la SAM :
-/// avant, elle partait dans le dossier temporaire, qui en WinPE est le disque
-/// virtuel X: — la sauvegarde disparaissait au redémarrage, donc au moment
-/// précis où l'on découvre qu'on en a besoin.
+/// Emplacement : voir `dossiers_sauvegardes` (dossier de NiTriTe, ou disque du
+/// client quand NiTriTe tourne depuis la mémoire d'un WinPE). Avant, elle
+/// partait dans le dossier temporaire et disparaissait au redémarrage du WinPE.
 #[cfg(target_os = "windows")]
 fn sauvegarder_sam(windows_dir: &str, sam: &str) -> Result<String, NiTriTeError> {
-    let dir = std::path::PathBuf::from(dossier_sauvegardes(windows_dir));
+    let dir = std::path::PathBuf::from(&dossiers_sauvegardes(windows_dir)[0]);
     std::fs::create_dir_all(&dir)
         .map_err(|e| NiTriTeError::System(format!("Dossier de sauvegarde impossible (écriture refusée) : {e}")))?;
     let ts = std::time::SystemTime::now()
@@ -715,12 +761,13 @@ pub struct SamBackup {
 #[tauri::command]
 pub async fn sam_list_backups(windows_dir: String) -> Result<Vec<SamBackup>, NiTriTeError> {
     tokio::task::spawn_blocking(move || {
-        let dir = dossier_sauvegardes(&windows_dir);
+        let dirs = dossiers_sauvegardes(&windows_dir);
         let mut out = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(&dir) {
+        for dir in &dirs {
+            let Ok(entries) = std::fs::read_dir(dir) else { continue };
             for e in entries.flatten() {
                 let path = e.path().to_string_lossy().into_owned();
-                if !sauvegarde_valide(&windows_dir, &path) { continue; }
+                if !sauvegarde_dans(&dirs, &path) { continue; }
                 let name = e.file_name().to_string_lossy().into_owned();
                 let timestamp = name[4..].parse().unwrap_or(0);
                 let size = e.metadata().map(|m| m.len()).unwrap_or(0);
@@ -837,13 +884,26 @@ mod tests {
 
     #[test]
     fn seules_les_sauvegardes_de_cette_installation_sont_restaurables() {
-        let w = "D:\\Windows";
-        assert!(sauvegarde_valide(w, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_1767000000"));
-        assert!(sauvegarde_valide(w, "d:/windows/system32/config/nitrite-sauvegardes/SAM_1"));
-        assert!(!sauvegarde_valide(w, "E:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_1"));
-        assert!(!sauvegarde_valide(w, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\..\\SAM"));
-        assert!(!sauvegarde_valide(w, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_12\\x"));
-        assert!(!sauvegarde_valide(w, "D:\\Windows\\System32\\config\\SAM"));
+        let dirs = vec![
+            "E:\\NiTriTe\\backups\\sam\\1a2b-3c4d".to_string(),
+            "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes".to_string(),
+        ];
+        assert!(sauvegarde_dans(&dirs, "E:\\NiTriTe\\backups\\sam\\1a2b-3c4d\\SAM_1767000000"));
+        assert!(sauvegarde_dans(&dirs, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_1767000000"));
+        assert!(sauvegarde_dans(&dirs, "d:/windows/system32/config/nitrite-sauvegardes/SAM_1"));
+        // Autre installation, autre volume, remontée de dossier, sous-dossier, la SAM elle-même.
+        assert!(!sauvegarde_dans(&dirs, "E:\\NiTriTe\\backups\\sam\\ffff-0000\\SAM_1"));
+        assert!(!sauvegarde_dans(&dirs, "F:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_1"));
+        assert!(!sauvegarde_dans(&dirs, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\..\\SAM"));
+        assert!(!sauvegarde_dans(&dirs, "D:\\Windows\\System32\\config\\NiTriTe-sauvegardes\\SAM_12\\x"));
+        assert!(!sauvegarde_dans(&dirs, "D:\\Windows\\System32\\config\\SAM"));
+    }
+
+    #[test]
+    fn numero_de_serie_lu_dans_toutes_les_langues() {
+        assert_eq!(parse_vol_serial(" Le volume dans le lecteur D s'appelle Données\r\n Le numéro de série du volume est 1A2B-3C4D\r\n").as_deref(), Some("1A2B-3C4D"));
+        assert_eq!(parse_vol_serial(" Volume in drive C has no label.\n Volume Serial Number is face-0ff1").as_deref(), Some("FACE-0FF1"));
+        assert_eq!(parse_vol_serial("Le lecteur est introuvable."), None);
     }
 
     // Construit une valeur F minimale (0x50 o) avec un ACB donné.

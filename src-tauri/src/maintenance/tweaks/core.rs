@@ -192,12 +192,39 @@ fn lower_keys(v: serde_json::Value) -> serde_json::Value {
     }
 }
 
+/// Les commandes du catalogue ForgeOpti gardent leurs marqueurs d'annulation
+/// (« cette application était installée ») sous `%ProgramData%\ForgeOpti`, donc
+/// sur le PC du client. NiTriTe ne laisse rien chez le client : ces chemins
+/// sont redirigés vers son propre dossier de données (`$env:NITRITE_DATA`).
+pub fn relocate_markers(script: &str) -> String {
+    const FROM: &str = "$env:programdata\\forgeopti";
+    let lower = script.to_lowercase();
+    let mut out = String::with_capacity(script.len());
+    let mut i = 0;
+    while let Some(pos) = lower[i..].find(FROM) {
+        out.push_str(&script[i..i + pos]);
+        out.push_str("$env:NITRITE_DATA\\marqueurs");
+        i += pos + FROM.len();
+    }
+    out.push_str(&script[i..]);
+    out
+}
+
 /// Lit un fichier de catalogue. Les valeurs de registre ne sont pas touchées
 /// par `lower_keys` : seules les clés JSON le sont.
 pub fn parse_catalog_file(name: &str, json: &str) -> Result<Vec<Tweak>, String> {
     let json = json.trim_start_matches('\u{feff}');
     let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("{name} : {e}"))?;
-    serde_json::from_value(lower_keys(v)).map_err(|e| format!("{name} : {e}"))
+    let mut tweaks: Vec<Tweak> = serde_json::from_value(lower_keys(v)).map_err(|e| format!("{name} : {e}"))?;
+    for t in &mut tweaks {
+        for op in &mut t.ops {
+            if let Op::Cmd { apply, revert } = op {
+                *apply = relocate_markers(apply);
+                *revert = relocate_markers(revert);
+            }
+        }
+    }
+    Ok(tweaks)
 }
 
 /// Contrôles de cohérence d'un catalogue complet. Un catalogue invalide n'est

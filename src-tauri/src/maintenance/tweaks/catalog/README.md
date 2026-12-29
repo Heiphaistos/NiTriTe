@@ -13,7 +13,8 @@ Pour suivre une nouvelle version de ForgeOpti :
    refuse un identifiant en double, une commande sans annulation, un type de
    valeur inconnu ou un réglage avancé placé dans le 1 clic.
 
-Les marqueurs de suppression d'applications restent sous
-`%ProgramData%\ForgeOpti\` : les deux outils reconnaissent ainsi ce que l'autre
-a retiré. L'état de NiTriTe (valeurs d'origine) est dans
-`%ProgramData%\NiTriTe\reglages\etat.json`.
+Les marqueurs d'annulation des commandes (`%ProgramData%\ForgeOpti\…` dans
+ForgeOpti) sont redirigés au chargement vers le dossier de données de NiTriTe
+(`$env:NITRITE_DATA`), et l'état (valeurs d'origine) est rangé au même endroit :
+`config\machines\<identifiant du PC>\reglages\`, à côté de NiTriTe. Rien n'est
+écrit sur le PC du client.

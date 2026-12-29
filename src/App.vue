@@ -239,6 +239,18 @@ onMounted(async () => {
     await win.listen("tauri://close-requested", async () => {
       // Une récupération, un clonage ou une image en cours serait coupé net :
       // on demande confirmation avant de fermer.
+      // Une réparation de système de fichiers ne s'interrompt pas : fermer
+      // NiTriTe ne doit ni la couper ni la laisser tourner sans fenêtre.
+      const locked = jobsStore.active.filter(j => !j.can_cancel);
+      if (locked.length > 0) {
+        jobsStore.panelOpen = true;
+        const { message } = await import("@tauri-apps/plugin-dialog");
+        await message(
+          `${locked.map(j => j.title).join(" ; ")}\n\nCette opération ne peut pas être interrompue sans risque pour le disque. Attendez sa fin avant de fermer NiTriTe.`,
+          { title: "NiTriTe — opération en cours", kind: "warning" },
+        );
+        return;
+      }
       if (jobsStore.hasActive) {
         jobsStore.panelOpen = true;
         const { confirm } = await import("@tauri-apps/plugin-dialog");

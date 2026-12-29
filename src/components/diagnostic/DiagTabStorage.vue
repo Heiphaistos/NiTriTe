@@ -5,6 +5,7 @@ import NBadge from "@/components/ui/NBadge.vue";
 import NProgress from "@/components/ui/NProgress.vue";
 import DiagBanner from "@/components/ui/DiagBanner.vue";
 import NCollapse from "@/components/ui/NCollapse.vue";
+import DiskHealthPanel from "@/components/diagnostic/DiskHealthPanel.vue";
 
 const props = defineProps<{
   tab: string;
@@ -37,6 +38,7 @@ function healthVariant(h: string) {
   <template v-if="tab === 'disks'">
     <div class="diag-tab-content">
       <DiagBanner :icon="HardDrive" title="Disques Physiques" desc="Modèle, interface, firmware et données SMART" color="emerald" />
+      <DiskHealthPanel />
       <div v-if="!storageList.length" class="diag-empty">Aucun disque physique détecté</div>
       <template v-else>
         <NCollapse

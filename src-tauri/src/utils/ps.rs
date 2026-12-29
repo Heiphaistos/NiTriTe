@@ -40,7 +40,9 @@ pub fn ps_with_timeout(script: &str, timeout_secs: u64) -> Result<String, String
         Err(_) => {
             #[cfg(target_os = "windows")]
             let _ = std::process::Command::new("taskkill")
-                .args(["/F", "/PID", &pid.to_string()])
+                // /T : tout l'arbre. Sans lui, ce que le script avait lancé (chkdsk,
+                // dism, un autre PowerShell…) restait en vie, invisible, sur le PC.
+                .args(["/F", "/T", "/PID", &pid.to_string()])
                 .creation_flags(0x08000000)
                 .spawn();
             tracing::warn!("ps(): timeout {}s dépassé — script PowerShell tué de force", timeout_secs);

@@ -39,6 +39,7 @@ pub mod jobs;
 pub mod safe_copy;
 pub mod robocopy;
 pub mod smart_attr;
+pub mod smart;
 pub mod bitlocker;
 pub mod product_key;
 pub mod battery;
