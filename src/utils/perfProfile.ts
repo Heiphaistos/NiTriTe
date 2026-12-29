@@ -47,6 +47,35 @@ export function startupConcurrency(tier: PerfTier): number {
   return tier === "light" ? 2 : tier === "balanced" ? 3 : 8;
 }
 
+/**
+ * Nombre de sondes prechargees au demarrage. Sur un PC modeste, seules les
+ * premieres (les plus utiles) le sont : les autres donnees sont lues quand on
+ * ouvre la page qui en a besoin, au lieu de faire attendre tout le monde.
+ */
+export function startupProbeCount(tier: PerfTier, total: number): number {
+  return Math.min(total, tier === "light" ? 6 : tier === "balanced" ? 12 : total);
+}
+
+/**
+ * Duree maximale de l'ecran de chargement. Passe ce delai, l'application
+ * s'ouvre quoi qu'il arrive ; les sondes encore en cours finissent en
+ * arriere-plan et remplissent le cache.
+ */
+export function startupBudgetMs(tier: PerfTier): number {
+  return tier === "light" ? 15_000 : tier === "balanced" ? 20_000 : 30_000;
+}
+
+/** Attend `work`, mais jamais plus de `budgetMs`. Renvoie true si le travail a fini a temps. */
+export async function withinBudget(work: Promise<unknown>, budgetMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), budgetMs); });
+  try {
+    return await Promise.race([work.then(() => true as const, () => true as const), timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /** Multiplicateur des intervalles de rafraichissement (monitoring, capteurs…). */
 export function pollMultiplier(tier: PerfTier): number {
   return tier === "light" ? 2 : tier === "balanced" ? 1.5 : 1;

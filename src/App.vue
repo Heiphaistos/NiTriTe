@@ -16,7 +16,7 @@ import { useProactiveAlerts } from "@/composables/useProactiveAlerts";
 import { logger } from "@/utils/logger";
 import { sdiRelease } from "@/utils/sdiGuard";
 import { startAutoUpdate } from "@/composables/useAutoUpdate";
-import { runLimited, startupConcurrency, pollMultiplier } from "@/utils/perfProfile";
+import { runLimited, startupConcurrency, pollMultiplier, startupProbeCount, startupBudgetMs, withinBudget } from "@/utils/perfProfile";
 import JobsPanel from "@/components/shared/JobsPanel.vue";
 import { useJobsStore } from "@/stores/jobs";
 
@@ -230,7 +230,18 @@ onMounted(async () => {
     [19, "get_certificates"], [20, "get_scheduled_tasks"], [21, "get_environment_variables"],
     [22, "get_bios_info"], [23, "ai_find_llamacpp_server"],
   ];
-  await runLimited(probes.map(([idx, cmd, args]) => () => load(idx, cmd, args)), startupConcurrency(appStore.perfTier));
+  // PC modeste : seules les premieres sondes sont prechargees, le reste est lu
+  // a l'ouverture de chaque page. Et dans tous les cas l'ecran de chargement a
+  // une duree maximale : au-dela, l'application s'ouvre et les sondes encore
+  // en cours finissent en arriere-plan.
+  const preload = probes.slice(0, startupProbeCount(appStore.perfTier, probes.length));
+  for (const [idx] of probes.slice(preload.length)) loadTasks.value[idx].status = "done";
+  const startedAt = performance.now();
+  const probing = runLimited(preload.map(([idx, cmd, args]) => () => load(idx, cmd, args)), startupConcurrency(appStore.perfTier));
+  const budget = Math.max(0, startupBudgetMs(appStore.perfTier) - (performance.now() - startedAt));
+  if (!(await withinBudget(probing, budget))) {
+    for (const t of loadTasks.value) if (t.status !== "done") t.status = "done";
+  }
 
   // ── Handler fermeture ──
   try {

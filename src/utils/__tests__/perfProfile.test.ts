@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  detectTier, resolveTier, startupConcurrency, pollMultiplier, runLimited, scaledInterval,
-} from "@/utils/perfProfile";
+import { detectTier, resolveTier, startupConcurrency, pollMultiplier, runLimited, scaledInterval, startupProbeCount, startupBudgetMs, withinBudget } from "@/utils/perfProfile";
 
 describe("detectTier", () => {
   it("passe en léger sur un double cœur ou 4 Go", () => {
@@ -56,5 +54,31 @@ describe("runLimited", () => {
   });
   it("accepte une liste vide", async () => {
     expect(await runLimited([], 3)).toEqual([]);
+  });
+});
+
+describe("démarrage borné", () => {
+  it("précharge moins de sondes sur un PC modeste", () => {
+    expect(startupProbeCount("light", 22)).toBe(6);
+    expect(startupProbeCount("balanced", 22)).toBe(12);
+    expect(startupProbeCount("full", 22)).toBe(22);
+    expect(startupProbeCount("light", 3)).toBe(3);
+  });
+
+  it("l'écran de chargement a une durée maximale, plus courte en profil léger", () => {
+    expect(startupBudgetMs("light")).toBeLessThan(startupBudgetMs("full"));
+    expect(startupBudgetMs("full")).toBe(30_000);
+  });
+
+  it("rend la main au délai sans annuler le travail en cours", async () => {
+    let finished = false;
+    const slow = new Promise<void>((r) => setTimeout(() => { finished = true; r(); }, 60));
+    expect(await withinBudget(slow, 10)).toBe(false);
+    expect(finished).toBe(false);
+    await slow;
+    expect(finished).toBe(true);
+    expect(await withinBudget(Promise.resolve(), 50)).toBe(true);
+    // Une sonde en erreur ne bloque pas le démarrage.
+    expect(await withinBudget(Promise.reject(new Error("x")), 50)).toBe(true);
   });
 });

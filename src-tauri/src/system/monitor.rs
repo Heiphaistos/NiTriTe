@@ -106,7 +106,10 @@ pub fn start_monitoring(
             if let Ok(mut t) = temp_shared_writer.lock() {
                 *t = temps;
             }
-            std::thread::sleep(std::time::Duration::from_secs(4));
+            // GPU et températures passent encore par PowerShell : leur cadence
+            // suit celle du monitoring (4 s au plus vite, 15 s au plus lent)
+            // pour ne pas relancer un processus sans arrêt sur un PC modeste.
+            std::thread::sleep(std::time::Duration::from_millis((interval_ms * 2).clamp(4000, 15_000)));
         }
     });
 
@@ -419,71 +422,102 @@ $out | ConvertTo-Json -Compress -Depth 3
     Ok((None, None, vec![]))
 }
 
+/// Lecture WMI native, sans lancer de processus. Avant, le débit disque et la
+/// batterie relançaient chacun un PowerShell à CHAQUE relevé du monitoring
+/// (toutes les 2 secondes) : une soixantaine de processus par minute en
+/// permanence, ce qui pesait lourd sur un PC modeste.
+#[cfg(target_os = "windows")]
+mod native {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use wmi::{Variant, WMIConnection};
+
+    thread_local! {
+        /// Une connexion par fil d'exécution (COM), ouverte au premier besoin.
+        static WMI: RefCell<Option<WMIConnection>> = const { RefCell::new(None) };
+    }
+
+    pub fn as_u64(v: Option<&Variant>) -> Option<u64> {
+        match v? {
+            Variant::UI8(x) => Some(*x),
+            Variant::I8(x) => u64::try_from(*x).ok(),
+            Variant::UI4(x) => Some(*x as u64),
+            Variant::I4(x) => u64::try_from(*x).ok(),
+            Variant::UI2(x) => Some(*x as u64),
+            Variant::I2(x) => u64::try_from(*x).ok(),
+            Variant::UI1(x) => Some(*x as u64),
+            // WMI transmet souvent les entiers 64 bits sous forme de texte.
+            Variant::String(s) => s.trim().parse().ok(),
+            _ => None,
+        }
+    }
+
+    pub fn query(q: &str) -> Option<Vec<HashMap<String, Variant>>> {
+        WMI.with(|cell| {
+            let mut slot = cell.borrow_mut();
+            if slot.is_none() {
+                *slot = WMIConnection::new().ok();
+            }
+            let result = slot.as_ref()?.raw_query(q);
+            if result.is_err() {
+                // Connexion peut-être rompue : elle sera rouverte au prochain relevé.
+                *slot = None;
+            }
+            result.ok()
+        })
+    }
+}
+
 fn collect_disk_io() -> Result<(u64, u64), String> {
     #[cfg(target_os = "windows")]
     {
-        let ps = r#"
-try {
-    $d = Get-WmiObject -Class Win32_PerfRawData_PerfDisk_LogicalDisk -Filter "Name='_Total'" -ErrorAction Stop
-    "$($d.DiskReadBytesPersec) $($d.DiskWriteBytesPersec)"
-} catch { "0 0" }
-"#;
-        // Best-effort : le script PowerShell rend deja "0 0" sur erreur WMI. Si le
-        // process entier est coupe par le timeout (PC tres charge), on rend aussi
-        // (0, 0) plutot que de propager une erreur — un releve disque rate ne doit
-        // pas faire echouer le tick de monitoring (debit disque simplement a 0).
-        let out = match crate::maintenance::commands::execute_system_command(
-            "powershell",
-            &["-NoProfile", "-NonInteractive", "-Command", ps],
-            5,
-        ) {
-            Ok(o) => o,
-            Err(_) => return Ok((0, 0)),
-        };
-        let parts: Vec<&str> = out.stdout.split_whitespace().collect();
-        let r = parts.first().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-        let w = parts.get(1).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-        Ok((r, w))
+        // Best-effort : un relevé raté rend (0, 0), il ne doit pas faire échouer
+        // le tick de monitoring.
+        let rows = native::query("SELECT DiskReadBytesPersec, DiskWriteBytesPersec FROM Win32_PerfRawData_PerfDisk_LogicalDisk WHERE Name='_Total'");
+        let Some(row) = rows.as_ref().and_then(|r| r.first()) else { return Ok((0, 0)) };
+        Ok((
+            native::as_u64(row.get("DiskReadBytesPersec")).unwrap_or(0),
+            native::as_u64(row.get("DiskWriteBytesPersec")).unwrap_or(0),
+        ))
     }
     #[cfg(not(target_os = "windows"))]
     Ok((0, 0))
 }
 
 fn get_battery_info() -> Option<BatteryData> {
-    // -NoProfile -NonInteractive : sans ça, PowerShell charge le profil user à
-    // chaque relevé batterie (latence dans la boucle de monitoring, sortie
-    // potentiellement altérée par le profil). Cohérent avec les autres appels.
-    // Appelé à CHAQUE tick de la boucle principale de monitoring (interval_ms,
-    // 2s par défaut, configurable jusqu'à 250ms) — sans timeout, un figement ici
-    // gelait tout le thread principal (CPU/RAM/disque/réseau/process/alertes
-    // en même temps), pas seulement la batterie.
-    let output = crate::maintenance::commands::execute_system_command(
-        "powershell",
-        &["-NoProfile", "-NonInteractive", "-Command", "(Get-WmiObject Win32_Battery | Select-Object EstimatedChargeRemaining, BatteryStatus | ConvertTo-Json)"],
-        5,
-    ).ok()?;
-
-    if !output.success {
-        return None;
+    #[cfg(target_os = "windows")]
+    {
+        let rows = native::query("SELECT EstimatedChargeRemaining, BatteryStatus FROM Win32_Battery")?;
+        // Aucune ligne : pas de batterie (PC de bureau).
+        let row = rows.first()?;
+        let percent = native::as_u64(row.get("EstimatedChargeRemaining"))? as f32;
+        // BatteryStatus : 2 = sur secteur, 1 = en décharge.
+        let plugged = native::as_u64(row.get("BatteryStatus")).unwrap_or(0) == 2;
+        Some(BatteryData { percent, plugged })
     }
-
-    let text = output.stdout.trim();
-    if text.is_empty() {
-        return None; // Pas de batterie (desktop)
-    }
-
-    let v: serde_json::Value = serde_json::from_str(text).ok()?;
-    let percent = v.get("EstimatedChargeRemaining")?.as_f64()? as f32;
-    // BatteryStatus: 2 = AC, 1 = discharging
-    let status = v.get("BatteryStatus")?.as_u64().unwrap_or(0);
-    let plugged = status == 2;
-
-    Some(BatteryData { percent, plugged })
+    #[cfg(not(target_os = "windows"))]
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sur un vrai Windows : la lecture native doit réellement renvoyer des
+    /// compteurs (un échec silencieux donnerait un débit disque figé à zéro).
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn native_disk_counters_are_really_read() {
+        let rows = native::query("SELECT DiskReadBytesPersec, DiskWriteBytesPersec FROM Win32_PerfRawData_PerfDisk_LogicalDisk WHERE Name='_Total'")
+            .expect("requête WMI native");
+        let row = rows.first().expect("ligne _Total");
+        let read = native::as_u64(row.get("DiskReadBytesPersec")).expect("compteur de lecture décodé");
+        assert!(read > 0, "un système démarré a déjà lu des octets");
+        let (r, w) = collect_disk_io().unwrap();
+        assert!(r >= read && w > 0);
+        // Deuxième appel : la connexion gardée par le fil est réutilisée.
+        assert!(collect_disk_io().unwrap().0 >= r);
+    }
 
     // Tests d'intégration en conditions réelles (vraies commandes PowerShell/nvidia-smi
     // sur cette machine) — vérifient que le refactor .output() → execute_system_command
