@@ -13,7 +13,7 @@ describe("navigation", () => {
   });
 
   it("le titre de chaque route est le libellé du menu", () => {
-    const titles = new Map([...routerSource.matchAll(/path: "([^"]*)",[\s\S]*?title: "([^"]*)"/g)].map((m) => [m[1], m[2]]));
+    const titles = new Map([...routerSource.matchAll(/path: "([^"]*)",(?:(?!path: ")[\s\S])*?title: "([^"]*)"/g)].map((m) => [m[1], m[2]]));
     for (const i of items) expect(titles.get(i.route), i.route).toBe(i.label);
   });
 
