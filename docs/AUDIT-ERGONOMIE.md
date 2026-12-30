@@ -19,6 +19,15 @@ n'était utilisée que par 5 pages, et le volume d'accents manquants était sure
 - **Accents** : corrigés dans l'interface, l'export TXT du scan, la bibliothèque de scripts,
   les libellés de sauvegarde et les messages winget.
 
+## Note sur les accents
+Dans `data/searchIndex.ts`, les **mots-clés** sont volontairement sans accents pour que
+la recherche fonctionne quand on tape sans accent (« systeme », « reseau »). Les libellés
+et descriptions, eux, sont accentués. Ne pas « corriger » les mots-clés.
+
+Les autres chaînes sans accents restantes sont des **noms de fichiers** générés, des
+**noms de commandes** Tauri, ou des termes **anglais** (produits, articles de la base de
+connaissances) : à laisser.
+
 ## Reste à faire
 1. Page Documentation : les paragraphes (`value:`) sont encore sans accents.
 2. Recherche Ctrl+K : pages sans entrée : Monitoring, Mode turbo, Dépendances,
