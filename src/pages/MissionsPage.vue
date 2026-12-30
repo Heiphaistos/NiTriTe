@@ -4,6 +4,7 @@
  * état, PC lent, PC neuf…), suivre chaque étape et produire le rapport.
  * Chaque étape ouvre la page existante de l'outil, avec ses propres boutons.
  */
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import {
@@ -79,12 +80,7 @@ function saveTemplate() {
 
 <template>
   <div class="missions">
-    <div class="page-header">
-      <div>
-        <h1>Missions</h1>
-        <p class="page-subtitle">Enchaînez les outils d'une intervention, étape par étape, et obtenez le rapport à la fin.</p>
-      </div>
-    </div>
+    <PageHeader subtitle="Enchaînez les outils d'une intervention, étape par étape, et obtenez le rapport à la fin." />
 
     <!-- ── Mission en cours ── -->
     <NCard v-if="mission.active" class="ms-active">
@@ -241,7 +237,6 @@ function saveTemplate() {
 
 <style scoped>
 .missions { display: flex; flex-direction: column; gap: 20px; }
-.page-header h1 { font-size: 24px; font-weight: 700; }
 .page-subtitle { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
 .section-header { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; margin-bottom: 10px; }
 .ms-head { display: flex; align-items: center; gap: 10px; width: 100%; }

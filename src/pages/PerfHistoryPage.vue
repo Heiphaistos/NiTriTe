@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onUnmounted } from "vue";
 import { invoke } from "@/utils/invoke";
 import NCard from "@/components/ui/NCard.vue";
@@ -153,13 +154,7 @@ function exportHistory() {
 
 <template>
   <div class="perf-page">
-    <div class="page-header">
-      <div class="header-icon"><Activity :size="22" /></div>
-      <div>
-        <h1>Historique Performances</h1>
-        <p class="subtitle">Analyse approfondie CPU, RAM, disque et réseau sur une période</p>
-      </div>
-    </div>
+    <PageHeader subtitle="Analyse approfondie CPU, RAM, disque et réseau sur une période" />
 
     <!-- Config -->
     <NCard>
@@ -380,8 +375,6 @@ function exportHistory() {
 
 <style scoped>
 .perf-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--accent-muted); display: flex; align-items: center; justify-content: center; color: var(--accent-primary); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .section-header { display: flex; align-items: center; gap: 8px; width: 100%; }

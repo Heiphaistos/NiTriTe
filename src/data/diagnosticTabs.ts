@@ -5,7 +5,7 @@ import {
   RefreshCw, ScanLine, FileText, FolderOpen,
   CircuitBoard, Wifi, Server, Shield, Activity, FolderTree,
   Users, History, Lock, Wrench, Gauge, Trash2, AlertTriangle,
-  Settings, Terminal, Bluetooth, Tv, Cog,
+  Settings, Terminal, Bluetooth, Tv, Cog, ToolCase,
 } from "lucide-vue-next";
 
 export interface TabDef   { id: string; label: string; icon: Component; groupId: string }
@@ -13,13 +13,13 @@ export interface GroupDef { id: string; label: string; icon: Component }
 
 export const TABS: TabDef[] = [
   // ── Matériel ──────────────────────────────────────
-  { id: "os",            label: "Système OS",         icon: Monitor,       groupId: "hardware" },
+  { id: "os",            label: "Windows", icon: Monitor,       groupId: "hardware" },
   { id: "bios",          label: "BIOS / UEFI",         icon: Cog,           groupId: "hardware" },
-  { id: "mobo",          label: "Carte Mère",           icon: CircuitBoard,  groupId: "hardware" },
+  { id: "mobo",          label: "Carte mère", icon: CircuitBoard,  groupId: "hardware" },
   { id: "cpu",           label: "Processeur",           icon: Cpu,           groupId: "hardware" },
   { id: "gpu",           label: "GPU",                  icon: Tv,            groupId: "hardware" },
   { id: "ram",           label: "RAM",                  icon: MemoryStick,   groupId: "hardware" },
-  { id: "disks",         label: "Disques & Volumes",    icon: HardDrive,     groupId: "hardware" },
+  { id: "disks",         label: "Disques & volumes", icon: HardDrive,     groupId: "hardware" },
   // ── Périphériques ─────────────────────────────────
   { id: "monitors",      label: "Écrans",               icon: Monitor,       groupId: "devices"  },
   { id: "audio",         label: "Audio",                icon: Headphones,    groupId: "devices"  },
@@ -32,39 +32,39 @@ export const TABS: TabDef[] = [
   // ── Réseau ────────────────────────────────────────
   { id: "network",       label: "Adaptateurs",          icon: Wifi,          groupId: "network"  },
   { id: "connections",   label: "Connexions TCP",        icon: Activity,      groupId: "network"  },
-  { id: "outils-reseau", label: "Outils Réseau",        icon: Wifi,          groupId: "network"  },
-  { id: "hosts",         label: "Fichier Hosts",         icon: FileText,      groupId: "network"  },
+  { id: "outils-reseau", label: "Outils réseau", icon: Wifi,          groupId: "network"  },
+  { id: "hosts",         label: "Fichier hosts", icon: FileText,      groupId: "network"  },
   // ── Système & Logiciels ───────────────────────────
   { id: "software",      label: "Applications",         icon: Package,       groupId: "system"   },
   { id: "wsl",           label: "WSL / Linux",           icon: Terminal,      groupId: "system"   },
-  { id: "env",           label: "Variables Env.",        icon: Server,        groupId: "system"   },
-  { id: "startup",       label: "Démarrage",            icon: Play,          groupId: "system"   },
+  { id: "env",           label: "Variables d'environnement", icon: Server,        groupId: "system"   },
+  { id: "startup",       label: "Programmes au démarrage", icon: Play,          groupId: "system"   },
   { id: "processes",     label: "Processus",            icon: Activity,      groupId: "system"   },
   { id: "services",      label: "Services",             icon: Server,        groupId: "system"   },
-  { id: "tasks",         label: "Tâches planif.",        icon: RefreshCw,     groupId: "system"   },
+  { id: "tasks",         label: "Tâches planifiées", icon: RefreshCw,     groupId: "system"   },
   { id: "folders",       label: "Dossiers",             icon: FolderTree,    groupId: "system"   },
   // ── Windows ───────────────────────────────────────
   { id: "updates",       label: "Mises à jour",         icon: RefreshCw,     groupId: "windows"  },
   { id: "pilotes",       label: "Pilotes",              icon: HardDrive,     groupId: "windows"  },
-  { id: "activation",    label: "Activation",           icon: Key,           groupId: "windows"  },
-  { id: "license",       label: "Licences & Clés",      icon: Key,           groupId: "windows"  },
-  { id: "boot",          label: "Boot Manager",          icon: Settings,      groupId: "windows"  },
-  { id: "nettoyeur",     label: "Nettoyeur",            icon: Trash2,        groupId: "windows"  },
+  { id: "activation",    label: "Activation Windows", icon: Key,           groupId: "windows"  },
+  { id: "license",       label: "Licences & clés", icon: Key,           groupId: "windows"  },
   // ── Sécurité ──────────────────────────────────────
   { id: "security",      label: "Sécurité",             icon: Shield,        groupId: "security" },
   { id: "comptes",       label: "Comptes",              icon: Users,         groupId: "security" },
   { id: "parefeu",       label: "Pare-feu",             icon: Shield,        groupId: "security" },
   { id: "partages",      label: "Partages",             icon: FolderOpen,    groupId: "security" },
   { id: "registre",      label: "Registre",             icon: Key,           groupId: "security" },
-  { id: "historique",    label: "Historique",           icon: History,       groupId: "security" },
+  { id: "historique",    label: "Historique système", icon: History,       groupId: "security" },
   { id: "certificats",   label: "Certificats",          icon: Lock,          groupId: "security" },
   // ── Outils & Diagnostic ──────────────────────────
   { id: "performances",  label: "Performances",         icon: Activity,      groupId: "tools"    },
-  { id: "perf-history",  label: "Historique Perf.",     icon: History,       groupId: "tools"    },
+  { id: "perf-history",  label: "Historique Perf.", icon: History,       groupId: "tools"    },
   { id: "benchmark",     label: "Benchmark",            icon: Gauge,         groupId: "tools"    },
-  { id: "bsod",          label: "BSOD",                 icon: AlertTriangle, groupId: "tools"    },
+  { id: "bsod",          label: "Analyse BSOD", icon: AlertTriangle, groupId: "tools"    },
   { id: "reparation",    label: "Réparation",           icon: Wrench,        groupId: "tools"    },
-  { id: "tools",         label: "Boîte à Outils",       icon: Globe,         groupId: "tools"    },
+  { id: "boot",          label: "Boot (BCD)", icon: Settings,      groupId: "tools"  },
+  { id: "nettoyeur",     label: "Nettoyeur", icon: Trash2,        groupId: "tools"  },
+  { id: "tools",         label: "Boîte à outils", icon: ToolCase,      groupId: "tools"    },
   { id: "scan",          label: "Scan avancé",          icon: ScanLine,      groupId: "tools"    },
 ];
 
@@ -75,5 +75,5 @@ export const GROUPS: GroupDef[] = [
   { id: "system",    label: "Système",             icon: Package  },
   { id: "windows",   label: "Windows",             icon: Settings },
   { id: "security",  label: "Sécurité",            icon: Shield   },
-  { id: "tools",     label: "Outils & Diagnostic", icon: Gauge    },
+  { id: "tools",     label: "Outils & actions", icon: Gauge    },
 ];

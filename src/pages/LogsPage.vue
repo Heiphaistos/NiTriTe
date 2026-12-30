@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { invoke, isTauriContext } from "@/utils/invoke";
@@ -22,7 +24,10 @@ const notify = useNotificationStore();
 
 // ── Onglets ───────────────────────────────────────────────────────────────────
 type Tab = "session" | "file" | "windows";
-const activeTab = ref<Tab>("session");
+const activeTab = usePageTab<Tab>(["session", "file", "windows"], "session", (t) => {
+  if (t === "file") loadFileLogs();
+  else if (t === "windows" && !winEvents.value.length) loadWinEvents();
+});
 
 // ── Source logs session (in-memory) ──────────────────────────────────────────
 const sessionLogs = computed(() => logBuffer.value);
@@ -221,11 +226,7 @@ onUnmounted(() => {
   <div class="logs-page">
 
     <!-- ── Header ─────────────────────────────────────────────────────────── -->
-    <div class="page-header">
-      <div>
-        <h1>Logs NiTriTe</h1>
-        <p class="page-subtitle">Observabilité complète — session + fichier + Windows</p>
-      </div>
+    <PageHeader subtitle="Observabilité complète — session + fichier + Windows">
       <div class="header-actions">
         <NButton :variant="liveMode ? 'primary' : 'secondary'" size="sm" @click="toggleLive">
           <span v-if="liveMode" class="live-dot" />
@@ -248,7 +249,7 @@ onUnmounted(() => {
           <NButton variant="secondary" size="sm" :loading="winLoading" @click="loadWinEvents"><RefreshCw :size="14" /></NButton>
         </template>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- ── Tabs ───────────────────────────────────────────────────────────── -->
     <div class="tab-row">
@@ -447,8 +448,6 @@ onUnmounted(() => {
 .logs-page { display:flex; flex-direction:column; gap:16px; }
 
 /* Header */
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 .header-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .btn-active { border-color:var(--accent-primary) !important; color:var(--accent-primary) !important; }

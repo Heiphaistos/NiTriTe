@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "ScanVirusPage" });
 import { ref, computed, onUnmounted } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
@@ -141,9 +142,9 @@ async function updateDefinitions() {
       timeoutSecs: 600, // téléchargement des définitions : souvent > 60 s
     });
     if (!r.success) throw new Error(r.stderr?.trim() || "Échec de la mise à jour des définitions");
-    notifications.success("Definitions mises a jour");
+    notifications.success("Définitions mises à jour");
   } catch (e: unknown) {
-    if (!isTauriContext()) { notifications.info("Mode dev", "Simulation mise a jour definitions"); }
+    if (!isTauriContext()) { notifications.info("Mode dev", "Simulation mise à jour définitions"); }
     else { notifications.error("Mise à jour définitions", (e instanceof Error ? e.message : String(e)).slice(0, 120)); }
   }
 }
@@ -225,7 +226,7 @@ async function countThreatsSince(sinceMs: number): Promise<number> {
     const result = await invoke<CommandResult>("run_system_command", {
       cmd: "powershell",
       args: ["-Command",
-        "Get-MpThreatDetection | Select-Object -ExpandProperty InitialDetectionTime | ForEach-Object { $_.ToUniversalTime().ToString('o') }",
+        "Get-MpThreatDetection | Select-Object -ExpandProperty InitialDetectionTime | ForEach-Object { $_.ToUniversalTime().ToString('ô') }",
       ],
     });
     const out = (result?.stdout ?? "").trim();
@@ -248,7 +249,7 @@ async function startScan(type: "quick" | "full" | "offline" | "custom") {
   const labels: Record<string, string> = {
     quick: "Scan rapide en cours...",
     full: "Scan complet en cours (peut prendre du temps)...",
-    offline: "Preparation du scan hors-ligne...",
+    offline: "Préparation du scan hors-ligne...",
     custom: `Scan du chemin ${customPath.value}...`,
   };
   scanStatus.value = labels[type] ?? "Scan en cours...";
@@ -326,9 +327,9 @@ async function startScan(type: "quick" | "full" | "offline" | "custom") {
       result = "Erreur";
       notifications.error("Scan", (e instanceof Error ? e.message : String(e)).slice(0, 120));
     } else {
-      scanStatus.value = "Scan termine (mode dev) — simulation";
+      scanStatus.value = "Scan terminé (mode dev) — simulation";
       result = "Simulation (mode dev)";
-      notifications.info("Scan simule en mode dev");
+      notifications.info("Scan simulé en mode dev");
     }
   }
 
@@ -343,12 +344,7 @@ checkDefenderStatus();
 
 <template>
   <div class="scanvirus-page">
-    <div class="page-header">
-      <div>
-        <h1>Scan Antivirus</h1>
-        <p class="page-subtitle">Protection et analyse de sécurité Windows</p>
-      </div>
-    </div>
+    <PageHeader subtitle="Protection et analyse de sécurité Windows" />
 
     <!-- Defender Status -->
     <NCard>
@@ -365,11 +361,11 @@ checkDefenderStatus();
             <ShieldAlert v-else :size="28" />
           </div>
           <div>
-            <span class="defender-label">Protection en temps reel</span>
+            <span class="defender-label">Protection en temps réel</span>
             <div class="defender-state">
               <NBadge v-if="defenderStatus === 'active'" variant="success">Active</NBadge>
               <NBadge v-else-if="defenderStatus === 'inactive'" variant="danger">Inactive</NBadge>
-              <NBadge v-else variant="neutral">Verification...</NBadge>
+              <NBadge v-else variant="neutral">Vérification...</NBadge>
             </div>
           </div>
         </div>
@@ -391,7 +387,7 @@ checkDefenderStatus();
         <div class="scan-option">
           <div class="scan-icon-wrap quick"><Zap :size="24" /></div>
           <h3>Scan Rapide</h3>
-          <p>Zones vulnerables. ~5 min.</p>
+          <p>Zones vulnérables. ~5 min.</p>
           <NButton variant="primary" size="sm" fullWidth :loading="scanning && scanType === 'quick'" :disabled="scanning" @click="startScan('quick')">Lancer</NButton>
         </div>
       </NCard>
@@ -407,7 +403,7 @@ checkDefenderStatus();
         <div class="scan-option">
           <div class="scan-icon-wrap offline"><ShieldAlert :size="24" /></div>
           <h3>Scan Hors-ligne</h3>
-          <p>Redemarrage + scan rootkit.</p>
+          <p>Redémarrage + scan rootkit.</p>
           <NButton variant="danger" size="sm" fullWidth :loading="scanning && scanType === 'offline'" :disabled="scanning" @click="startScan('offline')">Lancer</NButton>
         </div>
       </NCard>
@@ -441,7 +437,7 @@ checkDefenderStatus();
         <p class="scan-status">{{ scanStatus }}</p>
         <div v-if="scanDone" class="scan-result">
           <CheckCircle :size="20" style="color: var(--success)" />
-          <span>Analyse terminee</span>
+          <span>Analyse terminée</span>
         </div>
       </div>
     </NCard>
@@ -468,11 +464,11 @@ checkDefenderStatus();
       </NCard>
       <NCard>
         <template #header>
-          <div class="section-header"><RefreshCw :size="16" /><span>Mise a jour Defender</span></div>
+          <div class="section-header"><RefreshCw :size="16" /><span>Mise à jour Defender</span></div>
         </template>
         <div class="update-section">
-          <p class="action-desc">Met a jour les definitions de virus Windows Defender.</p>
-          <NButton variant="primary" size="sm" @click="updateDefinitions"><RefreshCw :size="14" /> Mettre a jour</NButton>
+          <p class="action-desc">Met à jour les définitions de virus Windows Defender.</p>
+          <NButton variant="primary" size="sm" @click="updateDefinitions"><RefreshCw :size="14" /> Mettre à jour</NButton>
         </div>
       </NCard>
     </div>
@@ -567,7 +563,6 @@ checkDefenderStatus();
   gap: 16px;
 }
 
-.page-header h1 { font-size: 24px; font-weight: 700; }
 .page-subtitle { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 
 .section-header { display: flex; align-items: center; gap: 8px; width: 100%; }

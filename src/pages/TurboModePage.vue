@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "TurboModePage" });
 import { ref, onMounted, computed, type Component } from "vue";
 import { invoke } from "@/utils/invoke";
@@ -173,18 +174,13 @@ async function runQuickOpt(opt: QuickOpt) {
 
 <template>
   <div class="turbo-page">
-    <div class="page-header">
-      <div>
-        <h1>Mode Turbo & Profils</h1>
-        <p class="page-subtitle">Optimisations système en 1 clic selon votre usage</p>
-      </div>
-      <!-- Stats RAM en temps réel -->
+    <PageHeader subtitle="Optimisations système en 1 clic selon votre usage">
       <div v-if="statsBefore" class="ram-pill">
         <span class="ram-label">RAM libre</span>
         <span class="ram-val">{{ formatMb(statsBefore.ram_free_mb) }}</span>
         <span class="ram-total">/ {{ formatMb(statsBefore.ram_total_mb) }}</span>
       </div>
-    </div>
+    </PageHeader>
 
     <div class="modes-grid">
       <NCard v-for="mode in modes" :key="mode.id" class="mode-card" :class="{ active: activeMode === mode.id && result }">
@@ -354,8 +350,6 @@ async function runQuickOpt(opt: QuickOpt) {
 
 <style scoped>
 .turbo-page { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .ram-pill { display:flex; align-items:center; gap:6px; padding:8px 16px; background:var(--bg-secondary); border:1px solid var(--border); border-radius:99px; }

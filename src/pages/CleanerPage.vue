@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "CleanerPage" });
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { invoke } from "@/utils/invoke";
@@ -204,16 +205,11 @@ onUnmounted(() => { if (unlistenCleaner) unlistenCleaner(); });
 
 <template>
   <div class="cleaner-page">
-    <div class="page-header">
-      <div class="header-icon"><Trash2 :size="22" /></div>
-      <div>
-        <h1>Nettoyeur Avancé</h1>
-        <p class="subtitle">Libérez de l'espace disque en supprimant les fichiers inutiles</p>
-      </div>
+    <PageHeader subtitle="Libérez de l'espace disque en supprimant les fichiers inutiles">
       <NButton variant="ghost" size="sm" :loading="scanning" @click="load" style="margin-left:auto">
         <RefreshCw :size="13" /> Analyser
       </NButton>
-    </div>
+    </PageHeader>
 
     <!-- Barre d'action -->
     <div class="action-bar">
@@ -393,8 +389,6 @@ onUnmounted(() => { if (unlistenCleaner) unlistenCleaner(); });
 
 <style scoped>
 .cleaner-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--danger-muted); display: flex; align-items: center; justify-content: center; color: var(--danger); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .action-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); }

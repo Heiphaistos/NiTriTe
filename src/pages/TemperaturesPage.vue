@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { scaledInterval } from "@/utils/perfProfile";
 import { ref, computed, onMounted, onUnmounted, shallowRef } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
@@ -164,19 +165,12 @@ onUnmounted(() => { if (pollTimer) clearInterval(pollTimer); });
 
 <template>
   <div class="temp-page">
-    <div class="page-header">
-      <div class="header-icon"><Thermometer :size="22" /></div>
-      <div>
-        <h1>Températures & Capteurs</h1>
-        <p class="subtitle">
-          <span v-if="hasLHM" class="lhm-badge">● LibreHardwareMonitor détecté — données complètes</span>
-          <span v-else class="lhm-badge warn">● LHM non détecté — données partielles</span>
-        </p>
-      </div>
+    <PageHeader>
+      <template #subtitle><span v-if="hasLHM" class="lhm-badge">● LibreHardwareMonitor détecté — données complètes</span><span v-else class="lhm-badge warn">● LHM non détecté — données partielles</span></template>
       <NButton variant="ghost" size="sm" :loading="loading" @click="fetchSensors" style="margin-left:auto">
         <RefreshCw :size="13" /> Actualiser
       </NButton>
-    </div>
+    </PageHeader>
 
     <!-- Bannière installation LHM -->
     <div v-if="!hasLHM" class="lhm-install-banner">
@@ -344,8 +338,6 @@ onUnmounted(() => { if (pollTimer) clearInterval(pollTimer); });
 
 <style scoped>
 .temp-page { display: flex; flex-direction: column; gap: 16px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--danger-muted, rgba(255,75,75,.12)); display: flex; align-items: center; justify-content: center; color: var(--danger); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .lhm-badge { font-size: 11px; }

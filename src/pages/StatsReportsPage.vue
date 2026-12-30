@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted, computed } from "vue";
 import type { SysInfo } from "@/types/diagnostic";
 import { invoke, isTauriContext } from "@/utils/invoke";
@@ -366,7 +367,7 @@ async function openReportFolder() {
     if (!first) { notifications.info("Rapports", "Aucun rapport pour l'instant."); return; }
     await invoke("open_path", { path: first.replace(/[\\/][^\\/]+$/, "") });
   } catch (e: unknown) {
-    if (!isTauriContext()) { notifications.info("Mode dev", "Ouverture dossier simulee"); }
+    if (!isTauriContext()) { notifications.info("Mode dev", "Ouverture dossier simulée"); }
     else { notifications.error("Ouverture dossier", (e instanceof Error ? e.message : String(e)).slice(0, 120)); }
   }
 }
@@ -404,11 +405,7 @@ onMounted(async () => {
 
 <template>
   <div class="stats-page print-area">
-    <div class="page-header">
-      <div>
-        <h1>Statistiques & Rapports</h1>
-        <p class="page-subtitle">Vue d'ensemble et génération de rapports système</p>
-      </div>
+    <PageHeader subtitle="Vue d'ensemble et génération de rapports système">
       <div class="header-actions">
         <NButton variant="ghost" size="sm" @click="exportPDF" title="Imprimer / Exporter PDF">
           <Printer :size="14" />
@@ -423,7 +420,7 @@ onMounted(async () => {
           Rafraîchir
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <div v-if="loading" class="loading-state">
       <NSpinner :size="32" />
@@ -493,10 +490,10 @@ onMounted(async () => {
               <MemoryStick :size="20" style="color: var(--info)" />
             </div>
             <div class="summary-info">
-              <span class="summary-label">Memoire RAM</span>
+              <span class="summary-label">Mémoire RAM</span>
               <span class="summary-value">{{ stats.ramTotal.toFixed(0) }} GB</span>
               <span class="summary-detail" :class="{ 'over-threshold': exceeds(stats.ramPercent, thresholds.ram) }">
-                {{ stats.ramUsed.toFixed(1) }} GB utilises
+                {{ stats.ramUsed.toFixed(1) }} GB utilisés
               </span>
             </div>
           </div>
@@ -511,7 +508,7 @@ onMounted(async () => {
               <span class="summary-label">Stockage</span>
               <span class="summary-value">{{ stats.diskTotal.toFixed(0) }} GB</span>
               <span class="summary-detail" :class="{ 'over-threshold': exceeds(stats.diskPercent, thresholds.disk) }">
-                {{ stats.diskUsed.toFixed(0) }} GB utilises
+                {{ stats.diskUsed.toFixed(0) }} GB utilisés
               </span>
             </div>
           </div>
@@ -523,7 +520,7 @@ onMounted(async () => {
               <Monitor :size="20" style="color: var(--success)" />
             </div>
             <div class="summary-info">
-              <span class="summary-label">Systeme</span>
+              <span class="summary-label">Système</span>
               <span class="summary-value">{{ stats.osName }}</span>
               <span class="summary-detail">{{ stats.osVersion }}</span>
             </div>
@@ -536,7 +533,7 @@ onMounted(async () => {
         <template #header>
           <div class="section-header">
             <Activity :size="16" />
-            <span>Verification de sante</span>
+            <span>Vérification de santé</span>
           </div>
         </template>
         <div class="health-list">
@@ -628,7 +625,7 @@ onMounted(async () => {
             <span>Historique des 2 dernières minutes</span>
           </div>
         </template>
-        <div v-if="perfLoading" style="text-align:center;padding:20px;color:var(--text-muted);font-size:13px">Collecte des donnees...</div>
+        <div v-if="perfLoading" style="text-align:center;padding:20px;color:var(--text-muted);font-size:13px">Collecte des données...</div>
         <div v-else-if="perfHistory" class="sparklines-grid">
           <div class="sparkline-card">
             <div class="sparkline-label">
@@ -701,7 +698,7 @@ onMounted(async () => {
         <template #header>
           <div class="section-header">
             <FileText :size="16" />
-            <span>Rapports generes ({{ reports.length }})</span>
+            <span>Rapports générés ({{ reports.length }})</span>
             <NButton variant="secondary" size="sm" @click="openReportFolder" style="margin-left: auto">
               <FolderOpen :size="14" /> Ouvrir dossier
             </NButton>
@@ -711,7 +708,7 @@ onMounted(async () => {
           <NSpinner :size="20" />
         </div>
         <div v-else-if="reports.length === 0" class="reports-empty">
-          Aucun rapport genere pour le moment.
+          Aucun rapport généré pour le moment.
         </div>
         <div v-else class="reports-list">
           <div v-for="r in reports" :key="r.path" class="report-row">
@@ -730,8 +727,6 @@ onMounted(async () => {
 <style scoped>
 .stats-page { display:flex; flex-direction:column; gap:16px; }
 
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 .header-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .format-selector { display:flex; gap:2px; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:2px; }

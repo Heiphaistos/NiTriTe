@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted, type Component } from "vue";
 import { invoke } from "@/utils/invoke";
 import NCard from "@/components/ui/NCard.vue";
@@ -209,13 +210,8 @@ onMounted(refreshInstalled);
   <div class="portables-page">
 
     <!-- En-tête ─────────────────────────────────────── -->
-    <div class="port-header">
-      <div>
-        <h1><Package :size="20" /> Applications Portables</h1>
-        <p class="port-subtitle">
-          {{ apps.length }} applications • {{ popularCount }} recommandées — aucune installation requise
-        </p>
-      </div>
+    <PageHeader>
+      <template #subtitle>{{ apps.length }} applications • {{ popularCount }} recommandées — aucune installation requise</template>
       <div class="port-header-actions">
         <NButton variant="secondary" size="sm" @click="openPortablesFolder">
           <FolderOpen :size="13" /> Dossier logiciel/
@@ -224,7 +220,7 @@ onMounted(refreshInstalled);
           <RefreshCw :size="13" /> Vérifier installées
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Filtres ─────────────────────────────────────── -->
     <div class="port-filters">
@@ -415,21 +411,6 @@ onMounted(refreshInstalled);
 }
 
 /* ── Header ────────────────────────────────── */
-.port-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.port-header h1 {
-  font-size: 20px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-}
 .port-subtitle { color: var(--text-muted); font-size: 12px; margin-top: 3px; }
 .port-header-actions { display: flex; gap: 6px; }
 

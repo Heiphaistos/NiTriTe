@@ -38,28 +38,28 @@ export async function exportScanTxt(
 
   lines.push(sec("=== COMPOSANTS DU PC ==="), "");
 
-  lines.push(sec("IDENTITE SYSTEME & BIOS"), THIN,
+  lines.push(sec("IDENTITÉ SYSTÈME & BIOS"), THIN,
     kv("Fabricant",             sr.system_manufacturer || "N/A"),
-    kv("Modele",                sr.system_model        || "N/A"),
-    kv("N. Serie",              sr.system_serial       || "N/A"),
+    kv("Modèle",                sr.system_model        || "N/A"),
+    kv("N. Série",              sr.system_serial       || "N/A"),
     kv("BIOS Fabricant",        sr.bios_manufacturer   || "N/A"),
     kv("BIOS Version",          sr.bios_version        || "N/A"),
     kv("BIOS Date",             sr.bios_date           || "N/A"),
-    kv("BIOS Sante",            sr.bios_ok ? "OK" : "Erreur detection"),
+    kv("BIOS Santé",            sr.bios_ok ? "OK" : "Erreur détection"),
     "");
 
-  lines.push(sec("COMPOSANTS MATERIELS"), THIN,
-    kv("CPU",                   `${sr.cpu_name}  --  ${sr.cpu_cores} coeurs / ${sr.cpu_threads || "?"} threads @ ${sr.cpu_frequency_ghz || "?"} GHz`),
+  lines.push(sec("COMPOSANTS MATÉRIELS"), THIN,
+    kv("CPU",                   `${sr.cpu_name}  --  ${sr.cpu_cores} cœurs / ${sr.cpu_threads || "?"} threads @ ${sr.cpu_frequency_ghz || "?"} GHz`),
     kv("CPU Utilisation",       `${sr.cpu_usage_percent?.toFixed(1) || "?"}%`),
-    kv("CPU Temperature",       sr.cpu_temperature || "N/A"),
+    kv("CPU Température",       sr.cpu_temperature || "N/A"),
     kv("RAM",                   `${sr.ram_used_gb?.toFixed(1) || "?"} / ${sr.ram_total_gb?.toFixed(0) || "?"} GB (${sr.ram_usage_percent?.toFixed(0) || "?"}%)`),
-    kv("RAM Detail",            sr.ram_detail || "N/A"),
-    kv("Memoire virtuelle",     `${sr.virtual_memory_total_mb || "?"} MB total  /  ${sr.virtual_memory_available_mb || "?"} MB libre`),
+    kv("RAM Détail",            sr.ram_detail || "N/A"),
+    kv("Mémoire virtuelle",     `${sr.virtual_memory_total_mb || "?"} MB total  /  ${sr.virtual_memory_available_mb || "?"} MB libre`),
     ...(sr.all_gpus?.length
       ? sr.all_gpus.map(g => kv(`GPU ${g.is_integrated ? "(intégré)" : "(dédié)"}`, `${g.name}  --  VRAM: ${g.vram_mb >= 1024 ? (g.vram_mb / 1024).toFixed(1) + " GB" : g.vram_mb + " MB"}`))
       : [kv("GPU", `${sr.gpu_name || "N/A"}  --  VRAM: ${sr.gpu_vram_mb >= 1024 ? (sr.gpu_vram_mb / 1024).toFixed(1) + " GB" : (sr.gpu_vram_mb || 0) + " MB"}`)]),
-    kv("Carte mere",            sr.motherboard || "N/A"),
-    kv("Ecrans",                sr.monitors_detail || sr.screen_resolution || "N/A"),
+    kv("Carte mère",            sr.motherboard || "N/A"),
+    kv("Écrans",                sr.monitors_detail || sr.screen_resolution || "N/A"),
     kv("Plan alimentation",     sr.power_plan || "N/A"),
     "");
 
@@ -76,12 +76,12 @@ export async function exportScanTxt(
   }
   lines.push("");
 
-  lines.push(sec("RESEAU"), THIN,
-    kv("Connectivite",          sr.network_ok ? "OK (8.8.8.8 joignable)" : "!!! HORS LIGNE !!!"),
+  lines.push(sec("RÉSEAU"), THIN,
+    kv("Connectivité",          sr.network_ok ? "OK (8.8.8.8 joignable)" : "!!! HORS LIGNE !!!"),
     kv("Adaptateurs actifs",    sr.network_adapters_summary || "N/A"),
   );
   if (sr.open_ports?.length) {
-    lines.push(kv("Ports ecoute", sr.open_ports.slice(0, 25).join(", ") + (sr.open_ports.length > 25 ? `  (+${sr.open_ports.length - 25})` : "")));
+    lines.push(kv("Ports écoute", sr.open_ports.slice(0, 25).join(", ") + (sr.open_ports.length > 25 ? `  (+${sr.open_ports.length - 25})` : "")));
   }
   lines.push("");
 
@@ -96,7 +96,7 @@ export async function exportScanTxt(
 
   lines.push(sec("=== INFORMATIONS WINDOWS ==="), "");
 
-  lines.push(sec("SYSTEME WINDOWS"), THIN,
+  lines.push(sec("SYSTÈME WINDOWS"), THIN,
     kv("OS",                    sr.windows_version || "N/A"),
     kv("Uptime",                sr.uptime_hours >= 24 ? `${(sr.uptime_hours / 24).toFixed(1)} jours` : `${sr.uptime_hours?.toFixed(1) || "?"} heures`),
     kv("Activation",            sr.windows_activation || "Inconnu"),
@@ -104,14 +104,14 @@ export async function exportScanTxt(
     kv("Dernier KB (MAJ)",      sr.last_update_days  >= 0 ? `il y a ${sr.last_update_days} jours`  : "Inconnu"),
     kv("Reboot requis",         sr.pending_reboot ? "!!! OUI !!!" : "Non"),
     kv("MAJ en attente",        sr.pending_updates_cached >= 0 ? String(sr.pending_updates_cached) : "N/A"),
-    kv("Logiciels installes",   String(sr.installed_software_count || 0)),
-    kv("Services",              `${sr.services_running || 0} actifs  /  ${sr.services_stopped || 0} arretes`),
-    kv("Prog. demarrage",       String(sr.startup_count || 0)),
+    kv("Logiciels installés",   String(sr.installed_software_count || 0)),
+    kv("Services",              `${sr.services_running || 0} actifs  /  ${sr.services_stopped || 0} arrêtés`),
+    kv("Prog. démarrage",       String(sr.startup_count || 0)),
     kv("Dossiers Temp",         `${sr.temp_folder_size_mb?.toFixed(0) || "?"} MB`),
     "");
 
   lines.push(sec("LICENCES & CHIFFREMENT"), THIN,
-    kv("Cle Windows",           sr.windows_product_key || "Non disponible"),
+    kv("Clé Windows",           sr.windows_product_key || "Non disponible"),
     kv("Office",                `${sr.office_name || "N/A"}  --  ${sr.office_product_key || "N/A"}`),
     kv("Type activation Win.", sr.activation_type || "N/A"),
     kv("Type activation Office", sr.office_activation_type || "N/A"),
@@ -119,7 +119,7 @@ export async function exportScanTxt(
   lines.push(kv("BitLocker", ""), ...bitlockerLines(sr.bitlocker_volumes, sr.bitlocker_error, sr.bitlocker_checked).map(l => `    ${l}`));
   lines.push("");
 
-  lines.push(sec("INTEGRITE SYSTEME"), THIN,
+  lines.push(sec("INTÉGRITÉ SYSTÈME"), THIN,
     kv("DISM",                  sr.dism_status || "N/A"),
     kv("SFC",                   sr.sfc_status  || "N/A"),
   );
@@ -135,35 +135,35 @@ export async function exportScanTxt(
 
   lines.push(sec("MISES A JOUR — GESTIONNAIRES DE PAQUETS"), THIN);
   if (sr.winget_upgradable?.length) {
-    lines.push(`  WinGet : ${sr.winget_upgradable.length} logiciel(s) a mettre a jour`);
+    lines.push(`  WinGet : ${sr.winget_upgradable.length} logiciel(s) à mettre à jour`);
     for (const u of sr.winget_upgradable.slice(0, 20)) {
       const name = (u.name || "").padEnd(32).substring(0, 32);
       lines.push(`    - ${name}  ${u.current_version || "?"} -> ${u.available_version || "?"}  [${u.id || ""}]`);
     }
     if (sr.winget_upgradable.length > 20) lines.push(`    ... (+${sr.winget_upgradable.length - 20} autres)`);
   } else {
-    lines.push(kv("WinGet", "Aucune mise a jour disponible"));
+    lines.push(kv("WinGet", "Aucune mise à jour disponible"));
   }
   if (sr.choco_upgradable?.length) {
-    lines.push(`  Chocolatey : ${sr.choco_upgradable.length} paquet(s) a mettre a jour`);
+    lines.push(`  Chocolatey : ${sr.choco_upgradable.length} paquet(s) à mettre à jour`);
     for (const u of sr.choco_upgradable.slice(0, 12)) lines.push(`    - ${u}`);
     if (sr.choco_upgradable.length > 12) lines.push(`    ... (+${sr.choco_upgradable.length - 12} autres)`);
   } else {
-    lines.push(kv("Chocolatey", "Aucune mise a jour disponible"));
+    lines.push(kv("Chocolatey", "Aucune mise à jour disponible"));
   }
   if (sr.scoop_upgradable?.length) {
-    lines.push(`  Scoop : ${sr.scoop_upgradable.length} paquet(s) a mettre a jour`);
+    lines.push(`  Scoop : ${sr.scoop_upgradable.length} paquet(s) à mettre à jour`);
     for (const u of sr.scoop_upgradable.slice(0, 12)) lines.push(`    - ${u}`);
     if (sr.scoop_upgradable.length > 12) lines.push(`    ... (+${sr.scoop_upgradable.length - 12} autres)`);
   } else {
-    lines.push(kv("Scoop", "Aucune mise a jour disponible"));
+    lines.push(kv("Scoop", "Aucune mise à jour disponible"));
   }
   if (sr.windows_updates_pending?.length) {
     lines.push(`  Windows Update : ${sr.windows_updates_pending.length} KB en attente`);
     for (const u of sr.windows_updates_pending.slice(0, 15)) lines.push(`    - ${u}`);
     if (sr.windows_updates_pending.length > 15) lines.push(`    ... (+${sr.windows_updates_pending.length - 15} autres)`);
   } else {
-    lines.push(kv("Windows Update", "Aucune mise a jour en attente"));
+    lines.push(kv("Windows Update", "Aucune mise à jour en attente"));
   }
   lines.push("");
 
@@ -180,38 +180,38 @@ export async function exportScanTxt(
     lines.push("");
   }
 
-  lines.push(sec("=== PROBLEMES & SECURITE ==="), "");
+  lines.push(sec("=== PROBLÈMES & SÉCURITÉ ==="), "");
 
   if (scanProblems?.length) {
-    lines.push(sec(`!!! PROBLEMES DETECTES : ${scanProblems.length} !!!`), THIN);
+    lines.push(sec(`!!! PROBLÈMES DÉTECTÉS : ${scanProblems.length} !!!`), THIN);
     for (const p of scanProblems) lines.push(`  !! ${p}`);
     lines.push("");
   } else {
-    lines.push(sec("BILAN"), THIN, "  Aucun probleme critique detecte.", "");
+    lines.push(sec("BILAN"), THIN, "  Aucun problème critique détecté.", "");
   }
 
-  lines.push(sec("SECURITE"), THIN,
-    kv("Pare-feu Windows",      sr.firewall_enabled ? "Actif" : "!!! DESACTIVE !!!"),
+  lines.push(sec("SÉCURITÉ"), THIN,
+    kv("Pare-feu Windows",      sr.firewall_enabled ? "Actif" : "!!! DÉSACTIVÉ !!!"),
     kv("Windows Defender",      sr.defender_enabled  ? "Actif" : "!!! INACTIF !!!"),
     kv("Antivirus tiers",       sr.antivirus_installed || "Aucun (Defender)"),
     kv("Defs Defender",         sr.defender_definition_age_days >= 0 ? `${sr.defender_definition_age_days} jours` : "N/A"),
-    kv("Dernier BSOD",          sr.last_bsod || "Aucun BSOD recent"),
+    kv("Dernier BSOD",          sr.last_bsod || "Aucun BSOD récent"),
     kv("Connexion Internet",    sr.network_ok ? "OK" : "!!! HORS LIGNE !!!"),
     "");
 
-  lines.push(sec("SECURITE AVANCEE"), THIN,
-    kv("TPM",                   sr.tpm_present ? (sr.tpm_enabled ? `Present & Actif (v${sr.tpm_version || "?"})` : "Present (desactive)") : "Absent"),
-    kv("Secure Boot",           sr.secure_boot ? "Actif" : "Desactive"),
+  lines.push(sec("SÉCURITÉ AVANCÉE"), THIN,
+    kv("TPM",                   sr.tpm_present ? (sr.tpm_enabled ? `Présent & Actif (v${sr.tpm_version || "?"})` : "Présent (désactivé)") : "Absent"),
+    kv("Secure Boot",           sr.secure_boot ? "Actif" : "Désactivé"),
     kv("UAC",                   sr.uac_level || "Inconnu"),
-    kv("RDP (Bureau a dist.)",  sr.rdp_enabled  ? "!!! Actif (risque) !!!" : "Desactive"),
-    kv("SMBv1",                 sr.smbv1_enabled ? "!!! Actif (risque) !!!" : "Desactive"),
+    kv("RDP (Bureau à dist.)",  sr.rdp_enabled  ? "!!! Actif (risque) !!!" : "Désactivé"),
+    kv("SMBv1",                 sr.smbv1_enabled ? "!!! Actif (risque) !!!" : "Désactivé"),
     kv("Abonnements WMI",       String(sr.wmi_subscriptions ?? 0)),
-    kv("Compte Invite",         sr.guest_enabled ? "!!! Actif !!!" : "Desactive"),
+    kv("Compte Invité",         sr.guest_enabled ? "!!! Actif !!!" : "Désactivé"),
     kv("Admins locaux",         sr.local_admins?.join(", ") || "N/A"),
     kv("Point restauration",    sr.last_restore_point || "N/A"),
   );
   if (sr.wmi_subscription_details?.length) {
-    lines.push("  Details abonnements WMI :");
+    lines.push("  Détails abonnements WMI :");
     for (const sub of sr.wmi_subscription_details) {
       lines.push(`    [${oneLine(sub.consumer_type)}] ${oneLine(sub.name || "(sans nom)")}`);
       lines.push(`      Chemin : ${oneLine(sub.path)}`);
@@ -220,7 +220,7 @@ export async function exportScanTxt(
   lines.push("");
 
   if (sr.suspicious_processes?.length) {
-    lines.push(sec(`PROCESSUS HORS CHEMINS SECURISES (${sr.suspicious_processes.length})`), THIN);
+    lines.push(sec(`PROCESSUS HORS CHEMINS SÉCURISÉS (${sr.suspicious_processes.length})`), THIN);
     for (const p of sr.suspicious_processes) {
       lines.push(`  [PID ${p.pid}] ${oneLine(p.name)}`);
       lines.push(`           Raison : ${oneLine(p.reason)}`);
@@ -240,7 +240,7 @@ export async function exportScanTxt(
   }
 
   if (sr.autorun_entries?.length) {
-    lines.push(sec(`ENTREES AUTORUN TIERS (${sr.autorun_entries.length})`), THIN);
+    lines.push(sec(`ENTRÉES AUTORUN TIERS (${sr.autorun_entries.length})`), THIN);
     for (const a of sr.autorun_entries.slice(0, 25)) {
       lines.push(`  ${oneLine(a.name).padEnd(36)} [${oneLine(a.location)}]`);
       lines.push(`    Exec   : ${oneLine(a.path)}`);
@@ -250,7 +250,7 @@ export async function exportScanTxt(
   }
 
   if (sr.susp_tasks?.length) {
-    lines.push(sec(`TACHES PLANIFIEES SUSPECTES (${sr.susp_tasks_count})`), THIN);
+    lines.push(sec(`TÂCHES PLANIFIÉES SUSPECTES (${sr.susp_tasks_count})`), THIN);
     for (const t of sr.susp_tasks) {
       lines.push(`  ${oneLine(t.name)}  (${oneLine(t.path)})`);
       lines.push(`    Executable : ${oneLine(t.exec)}`);
@@ -259,7 +259,7 @@ export async function exportScanTxt(
   }
 
   if (sr.recent_errors?.length) {
-    lines.push(sec(`ERREURS RECENTES (${sr.recent_errors.length} dans 48h)`), THIN);
+    lines.push(sec(`ERREURS RÉCENTES (${sr.recent_errors.length} dans 48h)`), THIN);
     for (const e of sr.recent_errors.slice(0, 10)) {
       lines.push(`  [${(e.level || "?").padEnd(8)}] ${e.time}  --  ${e.source}`);
       const msg = (e.message || "").replace(/\r?\n/g, " ").trim();
@@ -285,7 +285,7 @@ export async function exportScanTxt(
     const filePath = await save({ defaultPath: "scan_total.txt", filters: [{ name: "TXT", extensions: ["txt"] }] });
     if (!filePath) return;
     await invoke("save_content_to_path", { path: filePath, content: "\uFEFF" + lines.join("\n") });
-    useNotificationStore().success("Scan exporte (.txt)", filePath);
+    useNotificationStore().success("Scan exporté (.txt)", filePath);
     await invokeRaw("open_path", { path: filePath }).catch(() => {});
   } catch (e: unknown) { useNotificationStore().error("Erreur export", String(e)); }
 }

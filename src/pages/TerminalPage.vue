@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, nextTick, onMounted } from "vue";
 import { invoke, invokeRaw, isTauriContext } from "@/utils/invoke";
 import type { ShellResult } from "@/types/diagnostic";
@@ -152,10 +153,10 @@ async function executeCommand(cmd?: string) {
       }
     }
     if (!stdout && !stderr) {
-      pushLine("info", "Commande executee (aucune sortie)");
+      pushLine("info", "Commande exécutée (aucune sortie)");
     }
   } catch (e: unknown) {
-    pushLine("stderr", `Erreur: ${(e instanceof Error ? e.message : String(e)) || "Commande echouee"}`);
+    pushLine("stderr", `Erreur: ${(e instanceof Error ? e.message : String(e)) || "Commande échouée"}`);
   }
 
   running.value = false;
@@ -190,7 +191,7 @@ function handleKeyDown(e: KeyboardEvent) {
 
 function clearOutput() {
   output.value = [];
-  pushLine("info", "Terminal efface");
+  pushLine("info", "Terminal effacé");
 }
 
 function focusInput() {
@@ -217,11 +218,7 @@ onMounted(() => {
 
 <template>
   <div class="terminal-page">
-    <div class="page-header">
-      <div>
-        <h1>Terminal</h1>
-        <p class="page-subtitle">Exécuteur de commandes système</p>
-      </div>
+    <PageHeader subtitle="Exécuteur de commandes système">
       <div class="header-actions">
         <!-- Shell selector -->
         <div class="shell-selector">
@@ -251,7 +248,7 @@ onMounted(() => {
           Effacer
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Quick commands panel -->
     <div v-if="showQuickPanel" class="quick-panel">
@@ -286,7 +283,7 @@ onMounted(() => {
         </div>
         <div v-if="output.length === 0" class="terminal-empty">
           <Terminal :size="32" />
-          <span>Pret. Tapez une commande ci-dessous.</span>
+          <span>Prêt. Tapez une commande ci-dessous.</span>
         </div>
       </div>
 
@@ -319,15 +316,7 @@ onMounted(() => {
   height: 100%;
 }
 
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 
-.page-header h1 { font-size: 24px; font-weight: 700; }
 .page-subtitle { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 

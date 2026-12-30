@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted } from "vue";
 import { invoke, invokeRaw } from "@/utils/invoke";
 import { save, confirm } from "@tauri-apps/plugin-dialog";
@@ -173,16 +174,11 @@ onMounted(load);
 
 <template>
   <div class="wsl-page">
-    <div class="page-header">
-      <div class="header-icon"><Terminal :size="22" /></div>
-      <div>
-        <h1>WSL — Windows Subsystem for Linux</h1>
-        <p class="subtitle">Distributions Linux installées et console intégrée</p>
-      </div>
+    <PageHeader subtitle="Distributions Linux installées et console intégrée">
       <NButton variant="ghost" size="sm" :loading="loading" @click="load" style="margin-left:auto">
         <RefreshCw :size="13" /> Actualiser
       </NButton>
-    </div>
+    </PageHeader>
 
     <div v-if="loading">
       <NSkeleton v-for="i in 3" :key="i" height="60px" style="margin-bottom:8px" />
@@ -349,8 +345,6 @@ onMounted(load);
 
 <style scoped>
 .wsl-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--bg-elevated); display: flex; align-items: center; justify-content: center; color: var(--text-secondary); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .section-header { display: flex; align-items: center; gap: 8px; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "PortScannerPage" });
 import { ref, computed, onUnmounted } from "vue";
 import { csvCell } from "@/composables/useExportData";
@@ -134,11 +135,7 @@ onUnmounted(stopAuto);
 
 <template>
   <div class="port-page">
-    <div class="page-header">
-      <div>
-        <h1>Scanner de Ports Local</h1>
-        <p class="page-subtitle">Ports ouverts sur ce système avec processus associés</p>
-      </div>
+    <PageHeader subtitle="Ports ouverts sur ce système avec processus associés">
       <div style="display:flex;gap:8px;align-items:center">
         <NButton v-if="ports.length" variant="ghost" size="sm" @click="exportCsv" title="Exporter CSV">
           <Download :size="14" />
@@ -151,7 +148,7 @@ onUnmounted(stopAuto);
           <Network :size="14" /> Scanner
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Stats -->
     <div v-if="ports.length" class="stats-row">
@@ -226,8 +223,6 @@ onUnmounted(stopAuto);
 
 <style scoped>
 .port-page { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .stats-row { display:flex; gap:8px; flex-wrap:wrap; }

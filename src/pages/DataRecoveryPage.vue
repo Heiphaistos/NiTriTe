@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DataRecoveryPage" });
 import { ref, computed, onMounted } from "vue";
-import { useRoute } from "vue-router";
 import { invoke, invokeRaw, isTauriContext } from "@/utils/invoke";
 import { formatWmiDateTime } from "@/utils/wmiDate";
 import NButton from "@/components/ui/NButton.vue";
@@ -79,9 +80,11 @@ interface BatchRestoreResult {
 
 type Tab = "shadow" | "recycle" | "undelete" | "mft" | "backup" | "disk" | "image" | "rapport";
 const TABS: Tab[] = ["shadow", "recycle", "undelete", "mft", "backup", "disk", "image", "rapport"];
-const requestedTab = useRoute().query.tab;
 // Lien direct depuis la recherche (?tab=…) ; sinon on ouvre sur les fichiers supprimés.
-const activeTab = ref<Tab>(typeof requestedTab === "string" && (TABS as string[]).includes(requestedTab) ? (requestedTab as Tab) : "undelete");
+const activeTab = usePageTab<Tab>(TABS, "undelete", (t) => {
+  if (t === "shadow") loadShadows();
+  else if (t === "recycle") loadRecycleBin();
+});
 
 // ── Image disque / Deep scan / Rapport ────────────────────────────────────────
 interface DeepMftFile { name: string; path: string; size_bytes: number; modified: string; extension: string; is_deleted: boolean; source: string; }
@@ -384,16 +387,7 @@ onMounted(async () => {
 <template>
   <div class="recovery-page">
 
-    <!-- Header Premium -->
-    <div class="recovery-hero">
-      <div class="hero-icon-wrap">
-        <div class="hero-icon"><Database :size="26" /></div>
-      </div>
-      <div class="hero-text">
-        <h1 class="hero-title">Récupération de Données</h1>
-        <p class="hero-desc">Fichiers supprimés, versions précédentes, disque abîmé, sauvegarde des profils</p>
-      </div>
-    </div>
+    <PageHeader subtitle="Fichiers supprimés, versions précédentes, disque abîmé, sauvegarde des profils" />
 
     <!-- Carte "Comment ça marche" -->
     <div class="how-card">

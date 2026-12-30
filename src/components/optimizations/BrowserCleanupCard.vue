@@ -35,7 +35,7 @@ async function load() {
 
 async function clean() {
   const selected = browsers.value.filter(b => b.selected).map(b => b.id);
-  if (!selected.length) { notify.warning("Selectionnez au moins un navigateur"); return; }
+  if (!selected.length) { notify.warning("Sélectionnez au moins un navigateur"); return; }
   cleaning.value = true;
   try {
     const results = await invoke<BrowserCleanResult[]>("clean_browser_cache", { browserIds: selected });

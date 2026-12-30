@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DiskVisualizerPage" });
 import { ref, shallowRef, computed, onMounted } from "vue";
 import { localDataDir } from "@tauri-apps/api/path";
@@ -106,12 +107,7 @@ onMounted(async () => {
 
 <template>
   <div class="disk-page">
-    <div class="page-header">
-      <div>
-        <h1>Visualiseur d'Espace Disque</h1>
-        <p class="page-subtitle">Carte interactive de l'occupation disque par dossiers</p>
-      </div>
-    </div>
+    <PageHeader subtitle="Carte interactive de l'occupation disque par dossiers" />
 
     <!-- Contrôles -->
     <NCard>
@@ -199,7 +195,6 @@ onMounted(async () => {
 
 <style scoped>
 .disk-page { display:flex; flex-direction:column; gap:16px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .controls-row { display:flex; flex-direction:column; gap:10px; }

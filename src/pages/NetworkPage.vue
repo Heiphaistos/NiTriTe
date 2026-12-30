@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
 import { fetchWithTimeout } from "@/utils/fetchTimeout";
@@ -19,7 +21,7 @@ import {
 } from "lucide-vue-next";
 
 type PageTab = "overview" | "diagnostic";
-const pageTab = ref<PageTab>("overview");
+const pageTab = usePageTab<PageTab>(["overview", "diagnostic"], "overview");
 
 const notify = useNotificationStore();
 const { exportCSV } = useExportData();
@@ -397,12 +399,7 @@ onMounted(() => {
 <template>
   <div class="page-root">
     <!-- Header -->
-    <div class="page-header">
-      <div class="page-title">
-        <Network :size="22" />
-        <span>Réseau</span>
-      </div>
-      <div class="header-actions">
+    <PageHeader class="net-header" subtitle="Interfaces, connexions, débit et diagnostic de la connexion">
         <div class="net-tabs">
           <button class="net-tab" :class="{ active: pageTab === 'overview' }" @click="pageTab = 'overview'">
             <Globe :size="13" /> Vue Réseau
@@ -414,8 +411,7 @@ onMounted(() => {
         <NButton variant="ghost" size="sm" :loading="loading" @click="loadOverview">
           <RefreshCw :size="13" /> Actualiser
         </NButton>
-      </div>
-    </div>
+    </PageHeader>
 
     <!-- Onglet Diagnostic -->
     <div v-if="pageTab === 'diagnostic'" class="page-content">
@@ -728,9 +724,7 @@ onMounted(() => {
 .net-tab.active { background:var(--accent-muted); color:var(--accent-primary); font-weight:600; }
 
 .page-root { display:flex; flex-direction:column; gap:0; height:100%; }
-.page-header { display:flex; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--border); }
-.page-title { display:flex; align-items:center; gap:8px; font-size:18px; font-weight:700; }
-.header-actions { margin-left:auto; display:flex; gap:8px; }
+.net-header { padding:16px 20px; border-bottom:1px solid var(--border); }
 .page-content { display:flex; flex-direction:column; gap:16px; padding:16px 20px; overflow-y:auto; flex:1; }
 .section-header { display:flex; align-items:center; gap:8px; }
 .loading-state { display:flex; align-items:center; gap:10px; padding:40px; justify-content:center; color:var(--text-muted); }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@/utils/invoke";
@@ -184,12 +185,7 @@ onMounted(load);
 
 <template>
   <div class="boot-page">
-    <div class="page-header">
-      <div class="header-icon"><Server :size="22" /></div>
-      <div>
-        <h1>Gestionnaire de Démarrage</h1>
-        <p class="subtitle">Configuration BCD (Boot Configuration Data)</p>
-      </div>
+    <PageHeader subtitle="Configuration BCD (Boot Configuration Data)">
       <div class="header-actions">
         <NButton variant="ghost" size="sm" @click="openMsconfig">
           <Settings :size="13" /> msconfig
@@ -198,7 +194,7 @@ onMounted(load);
           <RefreshCw :size="13" /> Actualiser
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <div class="warning-banner">
       <AlertTriangle :size="14" />
@@ -335,8 +331,6 @@ onMounted(load);
 
 <style scoped>
 .boot-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--info-muted, color-mix(in srgb, #60a5fa 15%, transparent)); display: flex; align-items: center; justify-content: center; color: #60a5fa; flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .header-actions { margin-left: auto; display: flex; gap: 6px; }

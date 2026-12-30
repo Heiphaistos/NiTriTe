@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted } from "vue";
 import { invoke } from "@/utils/invoke";
 import type { AppConfig } from "@/types/diagnostic";
@@ -176,11 +177,7 @@ onMounted(loadProfiles);
 
 <template>
   <div class="profiles-page">
-    <div class="page-header">
-      <div>
-        <h1><User :size="24" style="margin-right:10px;vertical-align:middle;color:var(--accent-primary)" />Profils de Configuration</h1>
-        <p class="page-subtitle">Sauvegardez et restaurez des configurations complètes (thème, IA, préférences)</p>
-      </div>
+    <PageHeader subtitle="Sauvegardez et restaurez des configurations complètes (thème, IA, préférences)">
       <div style="display:flex;gap:8px">
         <NButton variant="ghost" size="sm" @click="importProfile">
           <Upload :size="14" /> Importer
@@ -189,7 +186,7 @@ onMounted(loadProfiles);
           <Plus :size="14" /> Nouveau profil
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- État chargement -->
     <div v-if="loading" class="empty-state">
@@ -302,8 +299,6 @@ onMounted(loadProfiles);
 
 <style scoped>
 .profiles-page { display:flex;flex-direction:column;gap:20px; }
-.page-header { display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px; }
-.page-header h1 { font-size:22px;font-weight:700; }
 .page-subtitle { color:var(--text-muted);font-size:13px;margin-top:3px; }
 .empty-state { display:flex;flex-direction:column;align-items:center;gap:10px;padding:60px 20px;color:var(--text-secondary);text-align:center; }
 .empty-icon { opacity:.3; }

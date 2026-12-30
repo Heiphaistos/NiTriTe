@@ -24,10 +24,10 @@ pub fn empty_recycle_bin() -> Result<CleanupResult, NiTriTeError> {
     let after: Option<u64> = parts.next().and_then(|v| v.trim().parse().ok());
     let before: Option<u64> = parts.next().and_then(|v| v.trim().parse().ok());
     let (success, message) = match (before, after) {
-        (Some(0), Some(0)) => (true, "Corbeille deja vide".to_string()),
+        (Some(0), Some(0)) => (true, "Corbeille déjà vide".to_string()),
         (Some(b), Some(0)) => (true, format!("Corbeille videe ({} element(s))", b)),
         (Some(b), Some(a)) => (false, format!("Corbeille partiellement videe : {} element(s) restant(s) sur {}", a, b)),
-        _ => (false, format!("Echec du vidage de la corbeille : {}", out.stderr.trim())),
+        _ => (false, format!("Échec du vidage de la corbeille : {}", out.stderr.trim())),
     };
     Ok(CleanupResult { action: "Vider la corbeille".into(), success, freed_mb: 0.0, message })
 }

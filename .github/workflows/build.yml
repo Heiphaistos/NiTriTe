@@ -43,6 +43,8 @@ jobs:
       - run: npm ci
       # Audit npm — bloque si vulnérabilité critique détectée
       - run: npm audit --audit-level=critical
+      # Avant cargo audit : un avis de sécurité publié entre-temps ne doit pas masquer les tests.
+      - run: npm run test -- --run
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         # NOTE: actions/checkout@v4, actions/setup-node@v4, dtolnay/rust-toolchain@stable
@@ -51,7 +53,6 @@ jobs:
       - name: Cargo audit (vulnérabilités Rust)
         working-directory: src-tauri
         run: cargo install cargo-audit --quiet && cargo audit
-      - run: npm run test -- --run
 
   # Tests Rust sur un vrai Windows : le backend n'existe que pour Windows
   # (registre, ruches SAM, PowerShell 5.1, API disque). Les jobs Linux ci-dessus

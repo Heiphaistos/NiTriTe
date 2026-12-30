@@ -59,12 +59,9 @@ Unitaires : 732 tests Rust + 304 vitest + 56 Playwright, verts.
 
 ## 5. Audit ergonomique du reste → **voir `docs/AUDIT-ERGONOMIE.md`**
 
-Audit complet (50 pages capturées, aucun débordement horizontal). **Déjà corrigé dans cette PR** (vérifié vue-tsc + vitest + Playwright) :
-- Diagnostic : WSL déplacé en *Système*, Tests matériel en *Périphériques* ; icônes différenciées (BIOS/GPU/Historique Perf) ; libellé « Historique Perf. » harmonisé.
-- Page Outils : double en-tête supprimé (héro conservé) + accents.
-- Accents des sous-titres/héros visibles corrigés (Stats, Terminal, ScanVirus, Drivers, Optimisations, Sauvegarde).
+Corrigé : en-tête unique sur toutes les pages, un seul nom par fonction, onglets ouvrables par lien, accents. Règles et reste à faire dans le document.
 
-**Reste** (détaillé dans le doc, avec emplacements et méthode sûre) : sweep des accents manquants (~30 fichiers, à faire **avec le compilateur**, pas de `sed` aveugle), harmonisation des en-têtes de page, arbitrage des doublons sidebar↔Diagnostic, cohérence FR/EN, généralisation des liens `?tab=`.
+CI : l'échec de « Unit Tests » venait de deux vulnérabilités réelles (zbus RUSTSEC-2026-0740, zvariant RUSTSEC-2026-0741), corrigées dans `Cargo.lock`. « Build NiTriTe Agent » échoue toujours : version de l'agent 8.235.0 contre 8.242.0, puis 7 erreurs de compilation une fois la version alignée.
 
 ### (Référence) Principe : organisation par tâche (« ce que je viens faire »), pas par technique.
 

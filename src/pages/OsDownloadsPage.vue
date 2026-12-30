@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 // Téléchargement OS : sélection NiTriTe (contenu d'origine, onglet par défaut) +
 // catalogue et téléchargeur portés de TokaISO 7.9 (MIT, Cédrick Roy).
 import { computed, nextTick, onMounted, ref } from "vue";
@@ -16,7 +18,7 @@ import { useIsoCatalog, type MediaFile } from "@/components/os-downloads/useIsoC
 import "@/components/os-downloads/iso.css";
 
 const { activeCount, loading, loadError, loadCatalogue } = useIsoCatalog();
-const tab = ref("selection");
+const tab = usePageTab<string>(["selection", "catalog", "downloads", "library", "tools"], "selection");
 const tools = ref("verify");
 const library = ref<InstanceType<typeof LibraryTab> | null>(null);
 
@@ -43,10 +45,7 @@ async function inspect(file: MediaFile) {
 
 <template>
   <div class="os-downloads-page">
-    <div class="page-header">
-      <h1>Téléchargement OS</h1>
-      <p class="page-subtitle">ISO officielles et catalogue complet — Windows, macOS, Linux, utilitaires</p>
-    </div>
+    <PageHeader subtitle="ISO officielles et catalogue complet — Windows, macOS, Linux, utilitaires" />
 
     <NTabs v-model="tab" :tabs="tabs" wrap>
       <SelectionTab v-if="tab === 'selection'" />
@@ -69,6 +68,5 @@ async function inspect(file: MediaFile) {
 
 <style scoped>
 .os-downloads-page { display: flex; flex-direction: column; gap: 16px; }
-.page-header h1 { font-size: 24px; font-weight: 700; }
 .page-subtitle { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 </style>

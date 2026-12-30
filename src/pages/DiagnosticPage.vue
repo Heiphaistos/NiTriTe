@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DiagnosticPage" });
 import { ref, watch, onMounted, defineAsyncComponent } from "vue";
 import { invoke } from "@/utils/invoke";
@@ -302,11 +303,7 @@ watch(activeTab, (tab) => {
 <template>
   <div class="page-content">
     <!-- Header -->
-    <div class="diag-page-header">
-      <div class="diag-page-title">
-        <h2>Diagnostic Système</h2>
-        <span class="diag-page-subtitle">{{ TABS.length }} analyses disponibles</span>
-      </div>
+    <PageHeader class="diag-page-header" :subtitle="`${TABS.length} analyses disponibles`">
       <div class="diag-exports">
         <NButton variant="ghost" size="sm" @click="openExportModal(null)"><FileDown :size="13" />Exporter</NButton>
         <NButton variant="ghost" size="sm" @click="openExportFolder"><FolderOpen :size="13" />Exports</NButton>
@@ -314,7 +311,7 @@ watch(activeTab, (tab) => {
           <ScanLine :size="13" />Scan PC
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Layout principal -->
     <div class="diag-layout" :data-nav="layoutStore.state.groupNavStyle">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "MasterInstallPage" });
 import { ref, computed, onMounted, onUnmounted, type Component } from "vue";
 import { invoke, invokeRaw } from "@/utils/invoke";
@@ -361,16 +362,10 @@ onUnmounted(() => { unlistenLog?.(); });
 <template>
   <div class="master-install">
     <!-- Header -->
-    <div class="page-header">
-      <div>
-        <h1>Master Install</h1>
-        <p class="page-subtitle">
-          <strong>{{ totalCount }}</strong> applications —
-          <span v-if="detecting" class="detecting"><NSpinner :size="10" /> détection des apps installées…</span>
-          <template v-else><strong>{{ installedCount }}</strong> déjà installée(s)</template>
-          — installation et désinstallation en un clic (WinGet → Chocolatey → Scoop → téléchargement direct)
-        </p>
-      </div>
+    <PageHeader>
+      <template #subtitle><strong>{{ totalCount }}</strong> applications —
+          <span v-if="detecting" class="detecting"><NSpinner :size="10" /> détection des apps installées…</span><template v-else><strong>{{ installedCount }}</strong> déjà installée(s)</template>
+          — installation et désinstallation en un clic (WinGet → Chocolatey → Scoop → téléchargement direct)</template>
       <div class="header-actions">
         <NButton variant="ghost" size="sm" :disabled="busy" @click="selectAllVisible">
           <CheckSquare :size="14" />
@@ -400,7 +395,7 @@ onUnmounted(() => { unlistenLog?.(); });
           Installer ({{ toInstall.length }})
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Profils prédéfinis -->
     <NCard>
@@ -598,15 +593,7 @@ onUnmounted(() => { unlistenLog?.(); });
   gap: 16px;
 }
 
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 12px;
-}
 
-.page-header h1 { font-size: 24px; font-weight: 700; }
 .page-subtitle { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 .header-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 

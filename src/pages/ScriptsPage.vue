@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
 /** Le Rust coupe un script a 300 s (executor.rs) : les 30 s par defaut d'invoke
@@ -20,7 +22,7 @@ import {
 } from "lucide-vue-next";
 
 type MainTab = "scripts" | "snippets";
-const mainTab = ref<MainTab>("scripts");
+const mainTab = usePageTab<MainTab>(["scripts", "snippets"], "scripts");
 
 const notify = useNotificationStore();
 
@@ -415,11 +417,7 @@ onUnmounted(() => { if (unlisten) unlisten(); stopElapsed(); if (autosaveTimer) 
 
 <template>
   <div class="scripts">
-    <div class="page-header">
-      <div>
-        <h1>Scripts & Snippets</h1>
-        <p class="page-subtitle">Scripts de maintenance, diagnostic et bibliothèque de code</p>
-      </div>
+    <PageHeader subtitle="Scripts de maintenance, diagnostic et bibliothèque de code">
       <div style="display:flex;gap:8px;align-items:center">
         <div style="display:flex;gap:3px;background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius-md);padding:3px">
           <button style="display:flex;align-items:center;gap:5px;padding:5px 14px;border-radius:calc(var(--radius-md) - 2px);border:none;font-size:12px;font-family:inherit;cursor:pointer;transition:all .15s"
@@ -433,7 +431,7 @@ onUnmounted(() => { if (unlisten) unlisten(); stopElapsed(); if (autosaveTimer) 
           <History :size="14" /> Historique ({{ execHistory.length }})
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Onglet Snippets -->
     <SnippetsTab v-if="mainTab === 'snippets'" />
@@ -660,8 +658,6 @@ onUnmounted(() => { if (unlisten) unlisten(); stopElapsed(); if (autosaveTimer) 
 
 <style scoped>
 .scripts { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .scripts-layout { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }

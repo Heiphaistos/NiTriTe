@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "RestorePointsPage" });
 import { ref, computed, onMounted } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
@@ -147,16 +148,11 @@ onMounted(load);
 
 <template>
   <div class="rp-page">
-    <div class="page-header">
-      <div class="header-icon"><Shield :size="22" /></div>
-      <div>
-        <h1>Points de Restauration</h1>
-        <p class="subtitle">Créer et consulter les points de restauration système Windows</p>
-      </div>
+    <PageHeader subtitle="Créer et consulter les points de restauration système Windows">
       <NButton variant="ghost" size="sm" :loading="loading" @click="load" style="margin-left:auto">
         <RefreshCw :size="13" /> Actualiser
       </NButton>
-    </div>
+    </PageHeader>
 
     <div class="warning-banner">
       <AlertTriangle :size="14" />
@@ -255,8 +251,6 @@ onMounted(load);
 
 <style scoped>
 .rp-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--success-muted); display: flex; align-items: center; justify-content: center; color: var(--success); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .warning-banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--warning-muted); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); border-radius: var(--radius-md); font-size: 12px; color: var(--warning); }

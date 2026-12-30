@@ -237,7 +237,7 @@ export const kbWindowsAvance: KBCategory[] = [
           "Windows 10/11 Pro : GPO permet de retarder les mises à jour de qualité jusqu'à 30 jours",
         ],
         command: "wuauclt /detectnow",
-        note: "Bloquer indefiniment les mises à jour est risqué (failles de sécurité). Préférer la pause temporaire ou le blocage ciblé.",
+        note: "Bloquer indéfiniment les mises à jour est risqué (failles de sécurité). Préférer la pause temporaire ou le blocage ciblé.",
       },
       {
         title: "Rollback — désinstaller une mise à jour problématique",

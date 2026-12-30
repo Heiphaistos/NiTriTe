@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "OptimizationsPage" });
 import { ref, computed, onMounted, type Component } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
@@ -6,7 +8,6 @@ import NCard from "@/components/ui/NCard.vue";
 import NButton from "@/components/ui/NButton.vue";
 import NSpinner from "@/components/ui/NSpinner.vue";
 import NModal from "@/components/ui/NModal.vue";
-import DiagBanner from "@/components/ui/DiagBanner.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import BrowserCleanupCard from "@/components/optimizations/BrowserCleanupCard.vue";
 import StartupProgramsCard from "@/components/optimizations/StartupProgramsCard.vue";
@@ -19,7 +20,7 @@ import {
 } from "lucide-vue-next";
 
 type MainTab = "optimizations" | "turbo";
-const mainTab = ref<MainTab>("optimizations");
+const mainTab = usePageTab<MainTab>(["optimizations", "turbo"], "optimizations");
 
 const notify = useNotificationStore();
 
@@ -39,12 +40,12 @@ async function emptyRecycleBin() {
   try {
     const result = await invoke<{ message: string }>("empty_recycle_bin");
     recycleBin.value = { loading: false, done: true, message: result.message };
-    notify.success("Corbeille videe", result.message);
+    notify.success("Corbeille vidée", result.message);
     logAction("Vider la corbeille", true);
   } catch (e: unknown) {
     if (!isTauriContext()) {
-      recycleBin.value = { loading: false, done: true, message: "Corbeille videe (demo)" };
-      notify.info("Mode dev", "Simulation : corbeille videe");
+      recycleBin.value = { loading: false, done: true, message: "Corbeille vidée (demo)" };
+      notify.info("Mode dev", "Simulation : corbeille vidée");
     } else {
       const msg = e instanceof Error ? e.message : String(e);
       recycleBin.value = { loading: false, done: false, message: msg };
@@ -59,12 +60,12 @@ async function cleanTempFiles() {
   try {
     const result = await invoke<{ files_deleted: number; space_freed: string; message: string }>("clean_temp_files");
     tempFiles.value = { loading: false, done: true, message: result.message };
-    notify.success("Nettoyage termine", result.message);
+    notify.success("Nettoyage terminé", result.message);
     logAction("Nettoyer fichiers temp", true);
   } catch (e: unknown) {
     if (!isTauriContext()) {
-      tempFiles.value = { loading: false, done: true, message: "247 fichiers supprimes, 1.2 GB liberes (demo)" };
-      notify.info("Mode dev", "Simulation : fichiers temp nettoyes");
+      tempFiles.value = { loading: false, done: true, message: "247 fichiers supprimés, 1.2 GB libérés (demo)" };
+      notify.info("Mode dev", "Simulation : fichiers temp nettoyés");
     } else {
       const msg = e instanceof Error ? e.message : String(e);
       tempFiles.value = { loading: false, done: false, message: msg };
@@ -83,8 +84,8 @@ async function runDiskCleanup() {
     logAction("Nettoyage de disque", true);
   } catch (e: unknown) {
     if (!isTauriContext()) {
-      diskCleanup.value = { loading: false, done: true, message: "Nettoyage de disque termine (demo)" };
-      notify.info("Mode dev", "Simulation : nettoyage disque effectue");
+      diskCleanup.value = { loading: false, done: true, message: "Nettoyage de disque terminé (demo)" };
+      notify.info("Mode dev", "Simulation : nettoyage disque effectué");
     } else {
       const msg = e instanceof Error ? e.message : String(e);
       diskCleanup.value = { loading: false, done: false, message: msg };
@@ -216,13 +217,7 @@ onMounted(loadActionHistory);
 
 <template>
   <div class="optimizations">
-    <!-- Banner -->
-    <DiagBanner
-      :icon="Rocket"
-      title="Optimisations Système"
-      desc="Nettoyage, débloatware, réseau, démarrage et mode turbo"
-      color="orange"
-    />
+    <PageHeader subtitle="Nettoyage, debloat, réseau, démarrage et mode turbo" />
 
     <!-- Onglets principaux -->
     <div class="main-tabs">
@@ -278,7 +273,7 @@ onMounted(loadActionHistory);
             <Trash2 :size="24" style="color: var(--danger)" />
           </div>
           <h3>Vider la corbeille</h3>
-          <p class="action-desc">Supprime definitivement les fichiers de la corbeille pour liberer de l'espace disque.</p>
+          <p class="action-desc">Supprime définitivement les fichiers de la corbeille pour libérer de l'espace disque.</p>
           <div v-if="recycleBin.done" class="action-result">
             <CheckCircle :size="14" style="color: var(--success)" />
             <span>{{ recycleBin.message }}</span>
@@ -291,7 +286,7 @@ onMounted(loadActionHistory);
             @click="emptyRecycleBin"
           >
             <Play :size="14" />
-            Executer
+            Exécuter
           </NButton>
         </div>
       </NCard>
@@ -316,7 +311,7 @@ onMounted(loadActionHistory);
             @click="cleanTempFiles"
           >
             <Play :size="14" />
-            Executer
+            Exécuter
           </NButton>
         </div>
       </NCard>
@@ -341,7 +336,7 @@ onMounted(loadActionHistory);
             @click="runDiskCleanup"
           >
             <Play :size="14" />
-            Executer
+            Exécuter
           </NButton>
         </div>
       </NCard>

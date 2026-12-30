@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted, type Component } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
 import { message, confirm } from "@tauri-apps/plugin-dialog";
@@ -8,7 +9,6 @@ import NSpinner from "@/components/ui/NSpinner.vue";
 import NSearchBar from "@/components/ui/NSearchBar.vue";
 import NTabs from "@/components/ui/NTabs.vue";
 import NBadge from "@/components/ui/NBadge.vue";
-import DiagBanner from "@/components/ui/DiagBanner.vue";
 import {
   Wrench, Play, ExternalLink, Star,
   ShieldCheck, Stethoscope, Trash2,
@@ -152,44 +152,44 @@ const favoriteTools = computed(() =>
 );
 
 const devTools: ToolInfo[] = [
-  { id: "1", name: "SFC /scannow", description: "Verification des fichiers systeme Windows", command: "sfc /scannow", is_url: false, category: "reparation", requires_admin: true },
-  { id: "2", name: "DISM Repair", description: "Reparation de l'image systeme Windows", command: "DISM /Online /Cleanup-Image /RestoreHealth", is_url: false, category: "reparation", requires_admin: true },
-  { id: "3", name: "chkdsk", description: "Verification et reparation du disque dur", command: "chkdsk C: /f /r", is_url: false, category: "reparation", requires_admin: true },
-  { id: "4", name: "Moniteur de ressources", description: "Surveillance detaillee des ressources systeme", command: "resmon", is_url: false, category: "diagnostics" },
-  { id: "5", name: "Informations systeme", description: "Details complets du systeme", command: "msinfo32", is_url: false, category: "diagnostics" },
-  { id: "6", name: "Gestionnaire de peripheriques", description: "Gestion des pilotes et peripheriques", command: "devmgmt.msc", is_url: false, category: "diagnostics" },
-  { id: "7", name: "Observateur d'evenements", description: "Journaux d'evenements Windows", command: "eventvwr.msc", is_url: false, category: "diagnostics" },
+  { id: "1", name: "SFC /scannow", description: "Vérification des fichiers système Windows", command: "sfc /scannow", is_url: false, category: "reparation", requires_admin: true },
+  { id: "2", name: "DISM Repair", description: "Réparation de l'image système Windows", command: "DISM /Online /Cleanup-Image /RestoreHealth", is_url: false, category: "reparation", requires_admin: true },
+  { id: "3", name: "chkdsk", description: "Vérification et réparation du disque dur", command: "chkdsk C: /f /r", is_url: false, category: "reparation", requires_admin: true },
+  { id: "4", name: "Moniteur de ressources", description: "Surveillance détaillée des ressources système", command: "resmon", is_url: false, category: "diagnostics" },
+  { id: "5", name: "Informations système", description: "Détails complets du système", command: "msinfo32", is_url: false, category: "diagnostics" },
+  { id: "6", name: "Gestionnaire de périphériques", description: "Gestion des pilotes et périphériques", command: "devmgmt.msc", is_url: false, category: "diagnostics" },
+  { id: "7", name: "Observateur d'événements", description: "Journaux d'événements Windows", command: "eventvwr.msc", is_url: false, category: "diagnostics" },
   { id: "8", name: "Nettoyage de disque", description: "Supprimer les fichiers temporaires", command: "cleanmgr", is_url: false, category: "nettoyage" },
   { id: "9", name: "Prefetch cleanup", description: "Nettoyer le dossier Prefetch", command: "del /q /s %SystemRoot%\\Prefetch\\*", is_url: false, category: "nettoyage", requires_admin: true },
   { id: "10", name: "Temp cleanup", description: "Nettoyer les fichiers temporaires", command: "del /q /s %TEMP%\\*", is_url: false, category: "nettoyage" },
-  { id: "11", name: "Reset Winsock", description: "Reinitialiser le catalogue Winsock", command: "netsh winsock reset", is_url: false, category: "reseau", requires_admin: true },
+  { id: "11", name: "Reset Winsock", description: "Réinitialiser le catalogue Winsock", command: "netsh winsock reset", is_url: false, category: "reseau", requires_admin: true },
   { id: "12", name: "Flush DNS", description: "Vider le cache DNS", command: "ipconfig /flushdns", is_url: false, category: "reseau" },
-  { id: "13", name: "Reset IP", description: "Reinitialiser la configuration TCP/IP", command: "netsh int ip reset", is_url: false, category: "reseau", requires_admin: true },
-  { id: "14", name: "Windows Update", description: "Parametres de mise a jour Windows", command: "ms-settings:windowsupdate", is_url: true, category: "parametres" },
-  { id: "15", name: "Applications par defaut", description: "Configurer les applications par defaut", command: "ms-settings:defaultapps", is_url: true, category: "parametres" },
-  { id: "16", name: "Systeme", description: "Parametres systeme generaux", command: "ms-settings:about", is_url: true, category: "parametres" },
-  { id: "17", name: "Reseau & Internet", description: "Parametres reseau", command: "ms-settings:network", is_url: true, category: "parametres" },
+  { id: "13", name: "Reset IP", description: "Réinitialiser la configuration TCP/IP", command: "netsh int ip reset", is_url: false, category: "reseau", requires_admin: true },
+  { id: "14", name: "Windows Update", description: "Paramètres de mise à jour Windows", command: "ms-settings:windowsupdate", is_url: true, category: "parametres" },
+  { id: "15", name: "Applications par défaut", description: "Configurer les applications par défaut", command: "ms-settings:defaultapps", is_url: true, category: "parametres" },
+  { id: "16", name: "Système", description: "Paramètres système généraux", command: "ms-settings:about", is_url: true, category: "parametres" },
+  { id: "17", name: "Réseau & Internet", description: "Paramètres réseau", command: "ms-settings:network", is_url: true, category: "parametres" },
   { id: "18", name: "CrystalDiskInfo (web)", description: "Site officiel CrystalDiskInfo", command: "https://crystalmark.info/en/software/crystaldiskinfo/", is_url: true, category: "telechargements" },
   { id: "19", name: "HWMonitor (web)", description: "Site officiel HWMonitor", command: "https://www.cpuid.com/softwares/hwmonitor.html", is_url: true, category: "telechargements" },
   { id: "20", name: "CPU-Z (web)", description: "Site officiel CPU-Z", command: "https://www.cpuid.com/softwares/cpu-z.html", is_url: true, category: "telechargements" },
-  { id: "25", name: "MajorGeeks", description: "Base de logiciels systeme et utilitaires", command: "https://www.majorgeeks.com/", is_url: true, category: "telechargements" },
-  { id: "26", name: "Malekal", description: "Guides securite, drivers et Windows", command: "https://www.malekal.com/", is_url: true, category: "telechargements" },
-  { id: "28", name: "La Cale", description: "Portail de telechargement", command: "https://la-cale.space/login", is_url: true, category: "telechargements" },
-  { id: "29", name: "Gemini Tracker", description: "Tracker torrent prive", command: "https://gemini-tracker.org/login", is_url: true, category: "telechargements" },
+  { id: "25", name: "MajorGeeks", description: "Base de logiciels système et utilitaires", command: "https://www.majorgeeks.com/", is_url: true, category: "telechargements" },
+  { id: "26", name: "Malekal", description: "Guides sécurité, drivers et Windows", command: "https://www.malekal.com/", is_url: true, category: "telechargements" },
+  { id: "28", name: "La Cale", description: "Portail de téléchargement", command: "https://la-cale.space/login", is_url: true, category: "telechargements" },
+  { id: "29", name: "Gemini Tracker", description: "Tracker torrent privé", command: "https://gemini-tracker.org/login", is_url: true, category: "telechargements" },
   { id: "30", name: "C411 Tracker", description: "Portail torrent communautaire", command: "https://staging-68d548c5bd4.c411.org/login", is_url: true, category: "telechargements" },
-  { id: "p1", name: "Autoruns64 (Sysinternals)", description: "Gestion avancee des entrees de demarrage Windows", command: "https://learn.microsoft.com/en-us/sysinternals/downloads/autoruns", is_url: true, category: "diagnostics" },
-  { id: "p3", name: "GetDataBack (web)", description: "Recuperation de donnees avancee depuis des disques endommages", command: "https://www.runtime.org/data-recovery-software.htm", is_url: true, category: "diagnostics" },
-  { id: "p6", name: "CPU-Z Portable (web)", description: "Informations detaillees sur le CPU, RAM et carte mere", command: "https://www.cpuid.com/softwares/cpu-z.html", is_url: true, category: "diagnostics" },
-  { id: "p7", name: "CrystalDiskInfo (web)", description: "Analyse S.M.A.R.T. et sante des disques durs/SSD", command: "https://crystalmark.info/en/software/crystaldiskinfo/", is_url: true, category: "diagnostics" },
-  { id: "p8", name: "CrystalDiskMark (web)", description: "Benchmark de vitesse des disques (lecture/ecriture)", command: "https://crystalmark.info/en/software/crystaldiskmark/", is_url: true, category: "benchmark" },
-  { id: "p9", name: "HWiNFO (web)", description: "Informations materielles completes et monitoring temps reel", command: "https://www.hwinfo.com/download/", is_url: true, category: "diagnostics" },
-  { id: "p10", name: "HWMonitor (web)", description: "Surveillance des temperatures, voltages et ventilateurs", command: "https://www.cpuid.com/softwares/hwmonitor.html", is_url: true, category: "diagnostics" },
-  { id: "p11", name: "Hard Disk Sentinel (web)", description: "Surveillance avancee de la sante des disques (HDD/SSD/NVMe)", command: "https://www.hdsentinel.com/", is_url: true, category: "diagnostics" },
-  { id: "p12", name: "Process Explorer (Sysinternals)", description: "Gestionnaire de processus avance (Sysinternals)", command: "https://learn.microsoft.com/en-us/sysinternals/downloads/process-explorer", is_url: true, category: "diagnostics" },
-  { id: "p2", name: "Bulk Crap Uninstaller (web)", description: "Desinstalleur massif d'applications avec nettoyage des residus", command: "https://www.bcuninstaller.com/", is_url: true, category: "nettoyage" },
-  { id: "p14", name: "AdwCleaner (web)", description: "Suppression des adwares, PUP et toolbars indesirables", command: "https://www.malwarebytes.com/adwcleaner", is_url: true, category: "nettoyage" },
-  { id: "p15", name: "WiseCare 365 (web)", description: "Optimisation et nettoyage systeme complet", command: "https://www.wisecleaner.com/wise-care-365.html", is_url: true, category: "nettoyage" },
-  { id: "p4", name: "DDU (Display Driver Uninstaller)", description: "Desinstallation propre et complete des pilotes graphiques", command: "https://www.guru3d.com/download/display-driver-uninstaller-download/", is_url: true, category: "drivers" },
+  { id: "p1", name: "Autoruns64 (Sysinternals)", description: "Gestion avancée des entrées de démarrage Windows", command: "https://learn.microsoft.com/en-us/sysinternals/downloads/autoruns", is_url: true, category: "diagnostics" },
+  { id: "p3", name: "GetDataBack (web)", description: "Récupération de données avancée depuis des disques endommagés", command: "https://www.runtime.org/data-recovery-software.htm", is_url: true, category: "diagnostics" },
+  { id: "p6", name: "CPU-Z Portable (web)", description: "Informations détaillées sur le CPU, RAM et carte mère", command: "https://www.cpuid.com/softwares/cpu-z.html", is_url: true, category: "diagnostics" },
+  { id: "p7", name: "CrystalDiskInfo (web)", description: "Analyse S.M.A.R.T. et santé des disques durs/SSD", command: "https://crystalmark.info/en/software/crystaldiskinfo/", is_url: true, category: "diagnostics" },
+  { id: "p8", name: "CrystalDiskMark (web)", description: "Benchmark de vitesse des disques (lecture/écriture)", command: "https://crystalmark.info/en/software/crystaldiskmark/", is_url: true, category: "benchmark" },
+  { id: "p9", name: "HWiNFO (web)", description: "Informations matérielles complètes et monitoring temps réel", command: "https://www.hwinfo.com/download/", is_url: true, category: "diagnostics" },
+  { id: "p10", name: "HWMonitor (web)", description: "Surveillance des températures, voltages et ventilateurs", command: "https://www.cpuid.com/softwares/hwmonitor.html", is_url: true, category: "diagnostics" },
+  { id: "p11", name: "Hard Disk Sentinel (web)", description: "Surveillance avancée de la santé des disques (HDD/SSD/NVMe)", command: "https://www.hdsentinel.com/", is_url: true, category: "diagnostics" },
+  { id: "p12", name: "Process Explorer (Sysinternals)", description: "Gestionnaire de processus avancé (Sysinternals)", command: "https://learn.microsoft.com/en-us/sysinternals/downloads/process-explorer", is_url: true, category: "diagnostics" },
+  { id: "p2", name: "Bulk Crap Uninstaller (web)", description: "Desinstalleur massif d'applications avec nettoyage des résidus", command: "https://www.bcuninstaller.com/", is_url: true, category: "nettoyage" },
+  { id: "p14", name: "AdwCleaner (web)", description: "Suppression des adwares, PUP et toolbars indésirables", command: "https://www.malwarebytes.com/adwcleaner", is_url: true, category: "nettoyage" },
+  { id: "p15", name: "WiseCare 365 (web)", description: "Optimisation et nettoyage système complet", command: "https://www.wisecleaner.com/wise-care-365.html", is_url: true, category: "nettoyage" },
+  { id: "p4", name: "DDU (Display Driver Uninstaller)", description: "Désinstallation propre et complète des pilotes graphiques", command: "https://www.guru3d.com/download/display-driver-uninstaller-download/", is_url: true, category: "drivers" },
   // Activation
   { id: "act1", name: "Statut activation Windows",      description: "Vérifie si Windows est activé (slmgr /xpr)", command: "slmgr /xpr", is_url: false, category: "activation" },
   { id: "act2", name: "Infos licence détaillées",        description: "Affiche toutes les infos de licence (slmgr /dlv)", command: "slmgr /dlv", is_url: false, category: "activation" },
@@ -199,12 +199,12 @@ const devTools: ToolInfo[] = [
   { id: "act6", name: "Réinitialiser période d'essai",   description: "Rearm Windows – repousse l'expiration (slmgr /rearm)", command: "slmgr /rearm", is_url: false, category: "activation", requires_admin: true },
   { id: "act7", name: "Paramètres Activation (GUI)",     description: "Ouvre les paramètres d'activation Windows", command: "ms-settings:activation", is_url: true, category: "activation" },
   { id: "act8", name: "Clé produit (OA3 PS)",           description: "Lit la clé OEM embarquée dans le BIOS", command: "powershell (Get-WmiObject -query 'select * from SoftwareLicensingService').OA3xOriginalProductKey", is_url: false, category: "activation", requires_admin: true },
-  { id: "act9", name: "Edition & Version Windows",       description: "Affiche l'édition, version et build (WMIC)", command: "wmic os get caption,version,buildnumber,osarchitecture", is_url: false, category: "activation" },
+  { id: "act9", name: "Édition & Version Windows",       description: "Affiche l'édition, version et build (WMIC)", command: "wmic os get caption,version,buildnumber,osarchitecture", is_url: false, category: "activation" },
   { id: "act10", name: "MS Activation Scripts (web)",    description: "Scripts d'activation open-source de massgravel", command: "https://massgrave.dev/", is_url: true, category: "activation" },
   { id: "act11", name: "Office Tool Plus (web)",         description: "Outil d'installation et activation Office", command: "https://otp.landian.vip/", is_url: true, category: "activation" },
   { id: "act12", name: "KMS Server local",               description: "Définir un serveur KMS (remplacer l'adresse)", command: "slmgr /skms kms.example.com", is_url: false, category: "activation", requires_admin: true },
   // Drivers
-  { id: "p5", name: "WinDirStat", description: "Analyse visuelle de l'espace disque (a telecharger)", command: "https://windirstat.net/download.html", is_url: true, category: "diagnostics" },
+  { id: "p5", name: "WinDirStat", description: "Analyse visuelle de l'espace disque (à télécharger)", command: "https://windirstat.net/download.html", is_url: true, category: "diagnostics" },
   { id: "21", name: "Dell Support", description: "Support et pilotes Dell", command: "https://www.dell.com/support", is_url: true, category: "fabricants" },
   { id: "22", name: "HP Support", description: "Support et pilotes HP", command: "https://support.hp.com", is_url: true, category: "fabricants" },
   { id: "23", name: "Lenovo Support", description: "Support et pilotes Lenovo", command: "https://support.lenovo.com", is_url: true, category: "fabricants" },
@@ -317,7 +317,7 @@ onMounted(() => {
 
 <template>
   <div class="tools-page">
-    <DiagBanner :icon="Wrench" title="Boîte à Outils" desc="Outils Windows intégrés : maintenance, diagnostic et utilitaires système" color="teal" />
+    <PageHeader subtitle="Outils Windows intégrés : maintenance, diagnostic et utilitaires système" />
 
     <div v-if="loading" class="loading-state">
       <NSpinner :size="32" />

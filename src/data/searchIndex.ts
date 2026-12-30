@@ -36,7 +36,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   // ─── DIAGNOSTIC — ONGLETS ────────────────────────────────────────────────────
   {
     id: "diag-os",
-    label: "Diagnostic — Système OS",
+    label: "Diagnostic — Windows",
     description: "Informations Windows, version, uptime, architecture",
     route: "/diagnostic",
     query: { tab: "os" },
@@ -56,7 +56,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-mobo",
-    label: "Diagnostic — Carte Mère",
+    label: "Diagnostic — Carte mère",
     description: "Fabricant, modèle, numéro de série de la carte mère",
     route: "/diagnostic",
     query: { tab: "mobo" },
@@ -76,7 +76,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-gpu",
-    label: "Diagnostic — GPU / Carte graphique",
+    label: "Diagnostic — GPU",
     description: "Carte graphique, VRAM, driver, résolution",
     route: "/diagnostic",
     query: { tab: "gpu" },
@@ -86,7 +86,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-ram",
-    label: "Diagnostic — RAM / Mémoire",
+    label: "Diagnostic — RAM",
     description: "Slots RAM, capacité, fréquence, type DDR",
     route: "/diagnostic",
     query: { tab: "ram" },
@@ -96,7 +96,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-disks",
-    label: "Diagnostic — Disques & Volumes",
+    label: "Diagnostic — Disques & volumes",
     description: "SSD, HDD, partitions, espace libre, volumes",
     route: "/diagnostic",
     query: { tab: "disks" },
@@ -176,7 +176,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-network",
-    label: "Diagnostic — Adaptateurs Réseau",
+    label: "Diagnostic — Adaptateurs",
     description: "Cartes réseau, IP, MAC, DNS, DHCP",
     route: "/diagnostic",
     query: { tab: "network" },
@@ -186,7 +186,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-connections",
-    label: "Diagnostic — Connexions",
+    label: "Diagnostic — Connexions TCP",
     description: "Connexions TCP/IP actives, ports ouverts",
     route: "/diagnostic",
     query: { tab: "connections" },
@@ -196,7 +196,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-nettools",
-    label: "Diagnostic — Outils Réseau",
+    label: "Diagnostic — Outils réseau",
     description: "Ping, traceroute, DNS lookup, scan de ports",
     route: "/diagnostic",
     query: { tab: "outils-reseau" },
@@ -206,7 +206,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-hosts",
-    label: "Diagnostic — Fichier Hosts",
+    label: "Diagnostic — Fichier hosts",
     description: "Afficher et éditer le fichier hosts Windows",
     route: "/diagnostic",
     query: { tab: "hosts" },
@@ -216,7 +216,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-wsl",
-    label: "Diagnostic — WSL",
+    label: "Diagnostic — WSL / Linux",
     description: "Windows Subsystem for Linux, distributions installées",
     route: "/diagnostic",
     query: { tab: "wsl" },
@@ -226,7 +226,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-software",
-    label: "Diagnostic — Logiciels installés",
+    label: "Diagnostic — Applications",
     description: "Liste complète des applications installées",
     route: "/diagnostic",
     query: { tab: "software" },
@@ -246,7 +246,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-startup",
-    label: "Diagnostic — Démarrage",
+    label: "Diagnostic — Programmes au démarrage",
     description: "Programmes lancés au démarrage Windows",
     route: "/diagnostic",
     query: { tab: "startup" },
@@ -266,7 +266,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-services",
-    label: "Diagnostic — Services Windows",
+    label: "Diagnostic — Services",
     description: "Services système actifs et arrêtés",
     route: "/diagnostic",
     query: { tab: "services" },
@@ -286,7 +286,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-updates",
-    label: "Diagnostic — Mises à jour Windows",
+    label: "Diagnostic — Mises à jour",
     description: "Historique des mises à jour KB installées",
     route: "/diagnostic",
     query: { tab: "updates" },
@@ -306,7 +306,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-license",
-    label: "Diagnostic — Licence & Clés",
+    label: "Diagnostic — Licences & clés",
     description: "Clé Windows, Office, licences installées",
     route: "/diagnostic",
     query: { tab: "license" },
@@ -316,7 +316,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-drivers",
-    label: "Diagnostic — Pilotes système",
+    label: "Diagnostic — Pilotes",
     description: "Pilotes installés, état, version",
     route: "/diagnostic",
     query: { tab: "pilotes" },
@@ -366,7 +366,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-boot",
-    label: "Diagnostic — Boot Manager",
+    label: "Diagnostic — Boot (BCD)",
     description: "Gestionnaire de démarrage, BCD, entrées boot",
     route: "/diagnostic",
     query: { tab: "boot" },
@@ -386,7 +386,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-accounts",
-    label: "Diagnostic — Comptes utilisateurs",
+    label: "Diagnostic — Comptes",
     description: "Comptes locaux, administrateurs, invité",
     route: "/diagnostic",
     query: { tab: "comptes" },
@@ -406,7 +406,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-shares",
-    label: "Diagnostic — Partages réseau",
+    label: "Diagnostic — Partages",
     description: "Dossiers partagés sur le réseau local",
     route: "/diagnostic",
     query: { tab: "partages" },
@@ -456,7 +456,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-perf-history",
-    label: "Diagnostic — Historique Perf",
+    label: "Diagnostic — Historique Perf.",
     description: "Graphiques d'historique de performance",
     route: "/diagnostic",
     query: { tab: "perf-history" },
@@ -466,7 +466,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-bsod",
-    label: "Diagnostic — BSOD / Écran bleu",
+    label: "Diagnostic — Analyse BSOD",
     description: "Analyse des crashs et écrans bleus Windows",
     route: "/diagnostic",
     query: { tab: "bsod" },
@@ -476,7 +476,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-repair",
-    label: "Diagnostic — Réparation Windows",
+    label: "Diagnostic — Réparation",
     description: "DISM, SFC, réparation fichiers système",
     route: "/diagnostic",
     query: { tab: "reparation" },
@@ -486,7 +486,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-tools",
-    label: "Diagnostic — Outils",
+    label: "Diagnostic — Boîte à outils",
     description: "Outils Windows intégrés et utilitaires",
     route: "/diagnostic",
     query: { tab: "tools" },
@@ -496,7 +496,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-scan",
-    label: "Diagnostic — Scan Total",
+    label: "Diagnostic — Scan avancé",
     description: "Analyse complète de l'état du système",
     route: "/diagnostic",
     query: { tab: "scan" },
@@ -528,7 +528,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "tools",
-    label: "Outils Système",
+    label: "Boîte à outils",
     description: "Utilitaires Windows intégrés et tiers",
     route: "/tools",
     section: "Logiciels",
@@ -546,7 +546,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "portables",
-    label: "Apps Portables",
+    label: "Applications portables",
     description: "Applications portables sans installation",
     route: "/portables",
     section: "Logiciels",
@@ -555,7 +555,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "os-downloads",
-    label: "OS & USB Tools",
+    label: "Téléchargement OS",
     description: "Télécharger ISO Windows, outils de création USB bootable",
     route: "/os-downloads",
     section: "Logiciels",
@@ -619,7 +619,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "clone",
-    label: "Clonage Système",
+    label: "Clonage de disque",
     description: "Cloner un disque, créer une image système",
     route: "/clone",
     section: "Avancé",
@@ -628,7 +628,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "data-recovery",
-    label: "Récupération Données",
+    label: "Récupération de données",
     description: "Récupérer fichiers supprimés, VSS, corbeille",
     route: "/data-recovery",
     section: "Avancé",
@@ -648,7 +648,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "drivers",
-    label: "Drivers",
+    label: "Pilotes",
     description: "Mettre à jour les pilotes GPU, réseau, etc.",
     route: "/drivers",
     section: "Maintenance",
@@ -684,7 +684,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "scanvirus",
-    label: "Scan Antivirus",
+    label: "Scan antivirus",
     description: "Scan antivirus et détection de malwares",
     route: "/scanvirus",
     section: "Maintenance",
@@ -722,7 +722,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "scripts",
-    label: "Scripts Windows",
+    label: "Scripts",
     description: "Scripts PowerShell et batch automatisés",
     route: "/scripts",
     section: "Réseau & Terminal",
@@ -733,7 +733,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   // ─── INTELLIGENCE ────────────────────────────────────────────────────────────
   {
     id: "ai-agents",
-    label: "Agent IA",
+    label: "Assistant IA",
     description: "Assistant IA avec Ollama, analyse système automatisée",
     route: "/ai-agents",
     section: "Intelligence",
@@ -742,7 +742,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "knowledge-base",
-    label: "Base de Connaissances",
+    label: "Base de connaissances",
     description: "Guides et documentation Windows intégrée",
     route: "/knowledge-base",
     section: "Intelligence",
@@ -762,7 +762,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   // ─── RAPPORTS ────────────────────────────────────────────────────────────────
   {
     id: "logs",
-    label: "Logs",
+    label: "Journaux",
     description: "Journaux d'événements et logs d'application",
     route: "/logs",
     section: "Rapports",
@@ -771,7 +771,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "theme-editor",
-    label: "Éditeur de Thème",
+    label: "Éditeur de thème",
     description: "Personnaliser l'apparence, couleurs, thèmes",
     route: "/theme-editor",
     section: "Rapports",
@@ -782,7 +782,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   // ─── NOUVELLES PAGES STANDALONE ──────────────────────────────────────────────
   {
     id: "page-hosts-editor",
-    label: "Éditeur Hosts",
+    label: "Fichier hosts",
     description: "Éditer le fichier hosts Windows, bloquer des domaines",
     route: "/hosts-editor",
     section: "Avancé",
@@ -809,7 +809,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-benchmark",
-    label: "Benchmark Système",
+    label: "Benchmark",
     description: "Tester les performances CPU, RAM et disque, score",
     route: "/benchmark",
     section: "Performance",
@@ -818,7 +818,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-cleaner",
-    label: "Nettoyeur Avancé",
+    label: "Nettoyeur",
     description: "Supprimer fichiers temporaires, cache, libérer espace disque",
     route: "/cleaner",
     section: "Maintenance",
@@ -827,7 +827,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-perf-history",
-    label: "Historique Performances",
+    label: "Historique Perf.",
     description: "Graphiques CPU, RAM, disque et réseau sur une période",
     route: "/perf-history",
     section: "Performance",
@@ -836,7 +836,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-boot-manager",
-    label: "Boot Manager",
+    label: "Boot (BCD)",
     description: "Gérer les entrées de démarrage BCD, timeout, récupération",
     route: "/boot-manager",
     section: "Avancé",
@@ -845,7 +845,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-restore-points",
-    label: "Points de Restauration",
+    label: "Points de restauration",
     description: "Créer et consulter les points de restauration Windows",
     route: "/restore-points",
     section: "Avancé",
@@ -854,7 +854,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-wsl",
-    label: "WSL — Linux",
+    label: "WSL / Linux",
     description: "Distributions Linux WSL, console bash intégrée",
     route: "/wsl",
     section: "Avancé",

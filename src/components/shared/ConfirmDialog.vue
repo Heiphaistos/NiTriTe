@@ -11,7 +11,7 @@ const props = withDefaults(defineProps<{
   variant?: "danger" | "warning" | "info";
 }>(), {
   title: "Confirmation",
-  message: "Etes-vous sur ?",
+  message: "Êtes-vous sûr ?",
   confirmLabel: "Confirmer",
   cancelLabel: "Annuler",
   variant: "warning",

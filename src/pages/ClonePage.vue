@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "ClonePage" });
 import { ref, computed, onMounted, watch } from "vue";
-import { useRoute } from "vue-router";
 import { invoke, invokeRaw } from "@/utils/invoke";
 import NButton from "@/components/ui/NButton.vue";
 import JobInline from "@/components/shared/JobInline.vue";
@@ -28,8 +29,7 @@ interface DiskInfo {
 interface CloneResult { success: boolean; method: string; message: string; duration_secs: number; cancelled: boolean; }
 
 type Tab = "disk" | "image" | "robocopy" | "partitions";
-const requestedTab = useRoute().query.tab;
-const activeTab = ref<Tab>(typeof requestedTab === "string" && ["disk", "image", "robocopy", "partitions"].includes(requestedTab) ? (requestedTab as Tab) : "disk");
+const activeTab = usePageTab<Tab>(["disk", "image", "robocopy", "partitions"], "disk");
 const disks = ref<DiskInfo[]>([]);
 const loadingDisks = ref(false);
 const sourceDrive = ref("");
@@ -192,17 +192,9 @@ const spaceCheck = computed(() => {
 <template>
   <div class="clone-page">
 
-    <!-- Header Premium -->
-    <div class="clone-hero">
-      <div class="hero-icon-wrap">
-        <div class="hero-icon"><Copy :size="28" /></div>
-      </div>
-      <div class="hero-text">
-        <h1 class="hero-title">Clonage &amp; Sauvegarde Système</h1>
-        <p class="hero-desc">Image système complète ou copie disque-à-disque — migration Windows 10/11 sécurisée</p>
-      </div>
-      <NBadge variant="info" style="flex-shrink:0">Admin requis</NBadge>
-    </div>
+    <PageHeader subtitle="Disque à disque, image système, copie de fichiers ou gestion des partitions">
+      <NBadge variant="info">Admin requis</NBadge>
+    </PageHeader>
 
     <!-- Carte prérequis -->
     <div v-if="activeTab !== 'disk'" class="prereq-card">
@@ -498,8 +490,8 @@ const spaceCheck = computed(() => {
 .prereq-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
 
 /* Méthodes */
-.methods-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
-@media (max-width: 700px) { .methods-row { grid-template-columns: 1fr; } }
+.methods-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+@media (max-width: 700px) { .methods-row { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); } }
 .method-card {
   display: flex; align-items: center; gap: 14px; padding: 14px 16px;
   border: 1.5px solid var(--border); border-radius: var(--radius-xl);

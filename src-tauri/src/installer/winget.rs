@@ -148,7 +148,7 @@ pub fn install_package(
     Ok(InstallResult {
         success,
         app_id: package_id.to_string(),
-        message: if status.success() { "Installation reussie".into() } else { describe_exit(code) },
+        message: if status.success() { "Installation réussie".into() } else { describe_exit(code) },
     })
 }
 
@@ -171,20 +171,20 @@ pub const OK_EXIT_CODES: [i32; 4] = [
 /// que `winget error` sait expliquer.
 pub fn describe_exit(code: i32) -> String {
     let msg = match code as u32 {
-        0 => "Reussi",
-        0x8A15002B => "Deja a jour (aucune mise a jour applicable)",
-        0x8A150061 => "Deja installe",
-        0x8A150109 => "Installe, redemarrez le PC pour terminer",
-        0x8A15010B => "Installe, le PC va redemarrer pour terminer",
+        0 => "Réussi",
+        0x8A15002B => "Déjà à jour (aucune mise à jour applicable)",
+        0x8A150061 => "Déjà installé",
+        0x8A150109 => "Installé, redémarrez le PC pour terminer",
+        0x8A15010B => "Installé, le PC va redémarrer pour terminer",
         0x8A150014 => "Paquet introuvable dans les sources winget",
-        0x8A15010A => "Redemarrage requis avant l'installation",
-        0x8A15010D => "Une autre version de l'application est deja installee",
-        0x8A150101 => "Application en cours d'execution : fermez-la puis reessayez",
-        0x8A150102 => "Une autre installation est deja en cours",
+        0x8A15010A => "Redémarrage requis avant l'installation",
+        0x8A15010D => "Une autre version de l'application est déjà installée",
+        0x8A150101 => "Application en cours d'exécution : fermez-la puis réessayez",
+        0x8A150102 => "Une autre installation est déjà en cours",
         0x8A150107 => "Pas de connexion Internet",
-        0x8A15010C => "Installation annulee par l'utilisateur",
-        0x8A150056 => "L'installeur refuse d'etre lance en administrateur",
-        _ => return format!("Echec winget (code 0x{:08X})", code as u32),
+        0x8A15010C => "Installation annulée par l'utilisateur",
+        0x8A150056 => "L'installeur refuse d'être lancé en administrateur",
+        _ => return format!("Échec winget (code 0x{:08X})", code as u32),
     };
     format!("{msg} (code 0x{:08X})", code as u32)
 }
@@ -341,7 +341,7 @@ mod tests {
         assert!(OK_EXIT_CODES.contains(&-1978335189));
         assert!(!OK_EXIT_CODES.contains(&(0x8A150014_u32 as i32)));
         assert_eq!(describe_exit(-1978335212), "Paquet introuvable dans les sources winget (code 0x8A150014)");
-        assert!(describe_exit(-1).starts_with("Echec winget (code 0xFFFFFFFF"));
+        assert!(describe_exit(-1).starts_with("Échec winget (code 0xFFFFFFFF"));
     }
 
     #[test]

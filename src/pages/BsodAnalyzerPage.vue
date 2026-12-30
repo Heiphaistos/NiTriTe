@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted } from "vue";
 import { invoke } from "@/utils/invoke";
 import { cachedInvoke, refreshCached } from "@/composables/useCachedInvoke";
@@ -65,16 +66,11 @@ onMounted(loadReport);
 
 <template>
   <div class="bsod-page">
-    <div class="page-header">
-      <div class="header-icon"><ShieldAlert :size="24" /></div>
-      <div>
-        <h1>Analyseur BSOD</h1>
-        <p class="subtitle">Historique des écrans bleus (Blue Screen of Death)</p>
-      </div>
+    <PageHeader subtitle="Historique des écrans bleus (Blue Screen of Death)">
       <NButton variant="ghost" size="sm" :loading="loading" @click="loadReport(true)" style="margin-left:auto">
         <RefreshCw :size="13" /> Actualiser
       </NButton>
-    </div>
+    </PageHeader>
 
     <div v-if="loading" class="loading-wrap"><NSkeleton v-for="i in 4" :key="i" height="60px" style="margin-bottom:6px" /></div>
 
@@ -171,8 +167,6 @@ onMounted(loadReport);
 
 <style scoped>
 .bsod-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--danger-muted); display: flex; align-items: center; justify-content: center; color: var(--danger); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .loading-wrap { display: flex; flex-direction: column; gap: 6px; }

@@ -101,10 +101,10 @@ fn run_with_timeout(mut cmd: Command, timeout: Duration) -> Result<std::process:
 /// Chocolatey encodent deja le bon switch par paquet (maintenu par la
 /// communaute), donc bien plus fiables que cette detection maison.
 fn install_from_url(app_name: &str, url: &str, window: &tauri::Window) -> Result<InstallResult, NiTriTeError> {
-    log(window, app_name, &format!("Telechargement depuis {url}..."), "info");
+    log(window, app_name, &format!("Téléchargement depuis {url}..."), "info");
     let resp = reqwest::blocking::get(url).map_err(NiTriTeError::Network)?;
     if !resp.status().is_success() {
-        return Ok(InstallResult { success: false, app_id: app_name.into(), message: format!("Telechargement echoue: HTTP {}", resp.status()) });
+        return Ok(InstallResult { success: false, app_id: app_name.into(), message: format!("Téléchargement échoué: HTTP {}", resp.status()) });
     }
     let content_disposition_ext = resp
         .headers()
@@ -142,16 +142,16 @@ fn install_from_url(app_name: &str, url: &str, window: &tauri::Window) -> Result
             let mut cmd = Command::new("msiexec");
             cmd.args(["/i", tmp_path.to_string_lossy().as_ref(), "/quiet", "/norestart"]).creation_flags(0x08000000);
             let status = run_with_timeout(cmd, DIRECT_INSTALL_TIMEOUT)?;
-            return Ok(InstallResult { success: status.success(), app_id: app_name.into(), message: if status.success() { "Installation reussie (MSI direct)".into() } else { format!("msiexec code: {}", status.code().unwrap_or(-1)) } });
+            return Ok(InstallResult { success: status.success(), app_id: app_name.into(), message: if status.success() { "Installation réussie (MSI direct)".into() } else { format!("msiexec code: {}", status.code().unwrap_or(-1)) } });
         }
         let Some(args) = detect_silent_args(&tmp_path) else {
-            return Ok(InstallResult { success: false, app_id: app_name.into(), message: "Type d'installeur non reconnu — pas de mode silencieux fiable detecte, installation manuelle requise".into() });
+            return Ok(InstallResult { success: false, app_id: app_name.into(), message: "Type d'installeur non reconnu — pas de mode silencieux fiable détecté, installation manuelle requise".into() });
         };
-        log(window, app_name, &format!("Installeur detecte, switch silencieux: {}", args.join(" ")), "info");
+        log(window, app_name, &format!("Installeur détecté, switch silencieux: {}", args.join(" ")), "info");
         let mut cmd = Command::new(&tmp_path);
         cmd.args(&args).creation_flags(0x08000000);
         let status = run_with_timeout(cmd, DIRECT_INSTALL_TIMEOUT)?;
-        Ok(InstallResult { success: status.success(), app_id: app_name.into(), message: if status.success() { "Installation reussie (telechargement direct)".into() } else { format!("Code: {}", status.code().unwrap_or(-1)) } })
+        Ok(InstallResult { success: status.success(), app_id: app_name.into(), message: if status.success() { "Installation réussie (téléchargement direct)".into() } else { format!("Code: {}", status.code().unwrap_or(-1)) } })
     })();
 
     drop(verrou);
@@ -245,7 +245,7 @@ pub fn install_app_smart(app: &AppEntry, window: &tauri::Window) -> Result<Insta
         message: if attempts.is_empty() {
             "Aucune methode d'installation disponible pour cette application".into()
         } else {
-            format!("Toutes les methodes ont echoue — {}", attempts.join(" | "))
+            format!("Toutes les méthodes ont échoué — {}", attempts.join(" | "))
         },
     })
 }
@@ -281,7 +281,7 @@ fn scoop_uninstall(id: &str) -> Result<bool, NiTriTeError> {
 }
 
 fn ok_uninstalled(app: &AppEntry, via: &str) -> InstallResult {
-    InstallResult { success: true, app_id: app.id.clone(), message: format!("Desinstallation reussie ({via})") }
+    InstallResult { success: true, app_id: app.id.clone(), message: format!("Désinstallation réussie ({via})") }
 }
 
 /// Meme logique de cascade que l'installation, dans le meme ordre de
@@ -297,7 +297,7 @@ pub fn uninstall_app_smart(app: &AppEntry) -> Result<InstallResult, NiTriTeError
         if winget_is_installed(wid) {
             match winget_uninstall(wid) {
                 Ok(true) if !winget_is_installed(wid) => return Ok(ok_uninstalled(app, "winget")),
-                Ok(_) => attempts.push("winget: echec ou app toujours presente".into()),
+                Ok(_) => attempts.push("winget: échec ou app toujours présente".into()),
                 Err(e) => attempts.push(format!("winget: {e}")),
             }
         }
@@ -308,7 +308,7 @@ pub fn uninstall_app_smart(app: &AppEntry) -> Result<InstallResult, NiTriTeError
         if let Some(cid) = choco_id.filter(|c| choco_is_installed(c)) {
             match choco_uninstall(&cid) {
                 Ok(true) if !choco_is_installed(&cid) => return Ok(ok_uninstalled(app, "Chocolatey")),
-                Ok(_) => attempts.push("chocolatey: echec ou app toujours presente".into()),
+                Ok(_) => attempts.push("chocolatey: échec ou app toujours présente".into()),
                 Err(e) => attempts.push(format!("chocolatey: {e}")),
             }
         }
@@ -318,7 +318,7 @@ pub fn uninstall_app_smart(app: &AppEntry) -> Result<InstallResult, NiTriTeError
         if let Some(sid) = scoop::search_scoop_id(&app.name).filter(|s| scoop_is_installed(s)) {
             match scoop_uninstall(&sid) {
                 Ok(true) if !scoop_is_installed(&sid) => return Ok(ok_uninstalled(app, "Scoop")),
-                Ok(_) => attempts.push("scoop: echec ou app toujours presente".into()),
+                Ok(_) => attempts.push("scoop: échec ou app toujours présente".into()),
                 Err(e) => attempts.push(format!("scoop: {e}")),
             }
         }
@@ -335,18 +335,18 @@ pub fn uninstall_app_smart(app: &AppEntry) -> Result<InstallResult, NiTriTeError
         for e in &entries {
             if !uninstaller::uninstall_silent(&e.name, &e.uninstall_string) {
                 all_ok = false;
-                attempts.push(format!("registre: echec pour « {} »", e.name));
+                attempts.push(format!("registre: échec pour « {} »", e.name));
             }
         }
         if all_ok && !verify_installed(&app.name) {
-            return Ok(ok_uninstalled(app, "desinstalleur natif"));
+            return Ok(ok_uninstalled(app, "désinstalleur natif"));
         }
     } else if attempts.is_empty() {
         // Rien ne la connait : ni les gestionnaires, ni le registre.
         return Ok(InstallResult {
             success: true,
             app_id: app.id.clone(),
-            message: "Application deja absente du systeme".into(),
+            message: "Application déjà absente du système".into(),
         });
     }
 
@@ -354,9 +354,9 @@ pub fn uninstall_app_smart(app: &AppEntry) -> Result<InstallResult, NiTriTeError
         success: false,
         app_id: app.id.clone(),
         message: if attempts.is_empty() {
-            "Aucune methode de desinstallation automatique n'a abouti — passez par Parametres > Applications".into()
+            "Aucune méthode de désinstallation automatique n'a abouti — passez par Paramètres > Applications".into()
         } else {
-            format!("Toutes les methodes ont echoue — {}", attempts.join(" | "))
+            format!("Toutes les méthodes ont échoué — {}", attempts.join(" | "))
         },
     })
 }

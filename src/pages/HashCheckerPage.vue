@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed } from "vue";
 import { csvCell } from "@/composables/useExportData";
 import { invoke } from "@/utils/invoke";
@@ -241,11 +242,7 @@ function clearResults() { results.value = []; verifyHash.value = ""; referenceHa
 
 <template>
   <div class="hash-page">
-    <div class="page-header">
-      <div>
-        <h1>Vérificateur de Hash</h1>
-        <p class="page-subtitle">Calculez et vérifiez l'intégrité de vos fichiers — MD5, SHA1, SHA256 + VirusTotal</p>
-      </div>
+    <PageHeader subtitle="Calculez et vérifiez l'intégrité de vos fichiers — MD5, SHA1, SHA256 + VirusTotal">
       <div style="display:flex;gap:8px;align-items:center">
         <NButton variant="ghost" size="sm" @click="showVtConfig = !showVtConfig" title="Configuration VirusTotal">
           <Shield :size="14" /> VT
@@ -255,7 +252,7 @@ function clearResults() { results.value = []; verifyHash.value = ""; referenceHa
           <NButton variant="ghost" size="sm" @click="clearResults"><Trash2 :size="14" /></NButton>
         </template>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Config VT -->
     <div v-if="showVtConfig" class="vt-config-banner">
@@ -404,8 +401,6 @@ function clearResults() { results.value = []; verifyHash.value = ""; referenceHa
 
 <style scoped>
 .hash-page { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .hash-layout { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }

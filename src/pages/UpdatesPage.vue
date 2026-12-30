@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "UpdatesPage" });
 import { ref, onMounted, onUnmounted } from "vue";
 import { invoke, invokeRaw, isTauriContext } from "@/utils/invoke";
@@ -26,7 +28,7 @@ const tabs = [
   { id: "windows", label: "Windows Update" },
   { id: "automation", label: "Automatisation" },
 ];
-const activeTab = ref("winget");
+const activeTab = usePageTab<string>(["winget", "chocolatey", "scoop", "windows", "automation"], "winget");
 // ─── Exclusions (persistées en localStorage) ────────────────────────────────
 const LS_EXCLUDED = "nitrite-updates-excluded";
 function parseLs<T>(key: string, fallback: T): T {
@@ -382,15 +384,11 @@ async function launchSdi() {
 
 <template>
   <div class="updates-page">
-    <div class="page-header">
-      <div>
-        <h1>Mises à Jour</h1>
-        <p class="page-subtitle">Gestion des mises à jour — WinGet, Chocolatey, Windows</p>
-      </div>
+    <PageHeader subtitle="Gestion des mises à jour — WinGet, Chocolatey, Windows">
       <NButton variant="secondary" size="sm" @click="launchSdi" title="Lancer Snappy Driver Installer pour mettre à jour les pilotes">
         <Zap :size="14" /> Snappy Driver
       </NButton>
-    </div>
+    </PageHeader>
 
     <NTabs :tabs="tabs" v-model="activeTab">
       <template #default>

@@ -61,7 +61,7 @@ async function runTraceroute() {
           Tracer
         </NButton>
       </div>
-      <p class="note">Limite a 20 sauts — timeout 1s/hop. Peut prendre 20-30 secondes.</p>
+      <p class="note">Limité à 20 sauts — timeout 1s/hop. Peut prendre 20-30 secondes.</p>
 
       <div v-if="tracerouting" class="loading-row">
         <NSpinner :size="16" />
@@ -80,7 +80,7 @@ async function runTraceroute() {
           <tbody>
             <tr v-for="hop in hops" :key="hop.hop">
               <td class="font-mono muted">{{ hop.hop }}</td>
-              <td class="font-mono">{{ hop.address === "*" ? "* (pas de reponse)" : hop.address }}</td>
+              <td class="font-mono">{{ hop.address === "*" ? "* (pas de réponse)" : hop.address }}</td>
               <td>
                 <span
                   v-if="hop.address !== '*' && hop.ms > 0"
@@ -97,7 +97,7 @@ async function runTraceroute() {
       </div>
 
       <div v-else-if="ran && !tracerouting" class="empty-msg">
-        Aucun saut retourne. La cible est peut-etre inaccessible.
+        Aucun saut retourné. La cible est peut-être inaccessible.
       </div>
     </div>
   </NCard>
