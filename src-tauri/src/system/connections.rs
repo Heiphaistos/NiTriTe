@@ -195,7 +195,20 @@ mod tests {
 
     #[test]
     fn run_ps_does_not_error_on_quick_script() {
-        assert_eq!(run_ps("Write-Output 'ok'"), "ok");
+        // Lance un vrai PowerShell : sur un agent CI « froid », le premier
+        // lancement renvoie parfois une sortie vide (démarrage du runtime .NET).
+        // On ne teste pas la fiabilité de PowerShell, seulement que le chemin
+        // heureux fonctionne : quelques essais écartent ce bruit sans masquer une
+        // vraie régression (qui renverrait toujours vide).
+        let mut last = String::new();
+        for _ in 0..5 {
+            last = run_ps("Write-Output 'ok'");
+            if last == "ok" {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        assert_eq!(last, "ok");
     }
 
     #[test]

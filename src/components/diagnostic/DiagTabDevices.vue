@@ -7,6 +7,7 @@ import NProgress from "@/components/ui/NProgress.vue";
 import DiagBanner from "@/components/ui/DiagBanner.vue";
 import NButton from "@/components/ui/NButton.vue";
 import NCollapse from "@/components/ui/NCollapse.vue";
+import BatteryTestPanel from "@/components/diagnostic/BatteryTestPanel.vue";
 import type { MonitorDetail, AudioDevice, UsbDevice, PrinterDetail, BatteryDetailed, PowerPlan, ProblemDevice, PowerPlanResult } from "@/types/diagnostic";
 
 const props = defineProps<{
@@ -32,6 +33,15 @@ function showMsg(msg: string, err = false) {
   actionMsg.value = msg;
   actionErr.value = err;
   setTimeout(() => { actionMsg.value = ""; }, 4000);
+}
+
+const mwh = (v: number) => (v > 0 ? `${v.toLocaleString("fr-FR")} mWh` : "non communiquée");
+function minutesLabel(m: number): string {
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`;
+}
+function wattLabel(b: BatteryDetailed): string {
+  const mw = b.charge_rate_mw ?? b.discharge_rate_mw;
+  return mw != null ? `${(mw / 1000).toFixed(1).replace(".", ",")} W` : "—";
 }
 
 async function openBatteryReport() {
@@ -326,7 +336,7 @@ async function addUltimatePlan() {
       <DiagBanner
         :icon="Battery"
         title="Batterie"
-        desc="État, santé, cycles et chimie de la batterie"
+        desc="Santé, usure, cycles, tension, consommation, autonomie et identification de chaque batterie"
         color="green"
       />
 
@@ -343,56 +353,88 @@ async function addUltimatePlan() {
       </div>
 
       <div v-if="!batteries.length" class="diag-empty">Pas de batterie détectée (PC de bureau)</div>
+      <BatteryTestPanel v-if="batteries.length" />
       <div v-for="(b, i) in batteries" :key="i" class="card-block">
         <div class="block-title">{{ b.name }}</div>
+
+        <!-- Diagnostic en clair -->
+        <div class="batt-verdict" :class="b.verdict_level">
+          <Battery :size="18" style="flex-shrink:0;margin-top:2px" />
+          <div>
+            <strong>{{ b.verdict }}</strong>
+            <span>{{ b.advice }}</span>
+          </div>
+        </div>
+
         <div style="display:flex;align-items:center;gap:16px;margin-bottom:16px">
           <div style="font-size:36px;font-weight:700;color:var(--accent);min-width:80px">{{ b.estimated_charge_remaining }}%</div>
-          <div style="flex:1">
+          <div style="flex:1;min-width:0">
             <NProgress :value="b.estimated_charge_remaining" :color="b.estimated_charge_remaining > 20 ? 'success' : 'danger'" size="lg" />
-            <div style="display:flex;justify-content:space-between;margin-top:4px">
+            <div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap">
               <span class="muted" style="font-size:11px">{{ b.status }}</span>
               <span class="muted" style="font-size:11px">{{ b.estimated_run_time }}</span>
             </div>
           </div>
         </div>
-        <div style="display:flex;gap:16px;margin-bottom:16px;flex-wrap:wrap">
-          <div style="text-align:center">
-            <div style="font-size:22px;font-weight:700" :class="b.battery_health_percent > 80 ? 'ic-ok' : b.battery_health_percent > 50 ? 'text-warn' : 'text-err'">
-              {{ b.battery_health_percent.toFixed(0) }}%
+
+        <div class="batt-tiles">
+          <div class="batt-tile">
+            <div class="batt-tile-val" :class="b.battery_health_percent == null ? '' : b.battery_health_percent >= 80 ? 'ic-ok' : b.battery_health_percent >= 60 ? 'text-warn' : 'text-err'">
+              {{ b.battery_health_percent != null ? b.battery_health_percent.toFixed(0) + ' %' : '—' }}
             </div>
-            <div class="muted" style="font-size:10px">SANTÉ</div>
+            <div class="batt-tile-lbl">Santé</div>
           </div>
-          <div style="text-align:center">
-            <div style="font-size:22px;font-weight:700">{{ b.cycle_count > 0 ? b.cycle_count : 'N/A' }}</div>
-            <div class="muted" style="font-size:10px">CYCLES</div>
+          <div class="batt-tile">
+            <div class="batt-tile-val">{{ b.wear_percent != null ? b.wear_percent.toFixed(1).replace('.', ',') + ' %' : '—' }}</div>
+            <div class="batt-tile-lbl">Usure</div>
           </div>
-          <div style="text-align:center">
-            <div style="font-size:22px;font-weight:700">{{ b.design_capacity > 0 ? b.design_capacity : 'N/A' }}</div>
-            <div class="muted" style="font-size:10px">mWh DESIGN</div>
+          <div class="batt-tile">
+            <div class="batt-tile-val">{{ b.cycle_count != null ? b.cycle_count : '—' }}</div>
+            <div class="batt-tile-lbl">Cycles</div>
           </div>
-          <div style="text-align:center">
-            <div style="font-size:22px;font-weight:700">{{ b.full_charge_capacity > 0 ? b.full_charge_capacity : 'N/A' }}</div>
-            <div class="muted" style="font-size:10px">mWh ACTUEL</div>
+          <div class="batt-tile">
+            <div class="batt-tile-val">{{ b.voltage_mv != null ? (b.voltage_mv / 1000).toFixed(2).replace('.', ',') + ' V' : '—' }}</div>
+            <div class="batt-tile-lbl">Tension</div>
+          </div>
+          <div class="batt-tile">
+            <div class="batt-tile-val">{{ wattLabel(b) }}</div>
+            <div class="batt-tile-lbl">{{ b.charge_rate_mw != null ? 'Puissance de charge' : 'Consommation' }}</div>
           </div>
         </div>
+
+        <p class="batt-section">Capacité</p>
         <div class="info-grid">
-          <div class="info-row"><span>Statut</span><NBadge variant="info">{{ b.status }}</NBadge></div>
-          <div class="info-row"><span>Chimie</span><NBadge variant="default">{{ b.chemistry }}</NBadge></div>
+          <div class="info-row"><span>Capacité de conception</span><span>{{ mwh(b.design_capacity) }}</span></div>
+          <div class="info-row"><span>Capacité à pleine charge</span><span>{{ mwh(b.full_charge_capacity) }}</span></div>
+          <div class="info-row"><span>Capacité restante</span><span>{{ b.remaining_capacity_mwh != null ? mwh(b.remaining_capacity_mwh) : 'non communiquée' }}</span></div>
+          <div class="info-row"><span>Capacité perdue</span>
+            <span>{{ b.wear_mwh != null ? mwh(b.wear_mwh) + (b.wear_percent != null ? ` (${b.wear_percent.toFixed(1).replace('.', ',')} %)` : '') : 'non mesurable' }}</span>
+          </div>
           <div class="info-row"><span>Santé</span>
-            <NBadge :variant="b.battery_health_percent > 80 ? 'success' : b.battery_health_percent > 50 ? 'warning' : 'danger'">
-              {{ b.battery_health_percent.toFixed(1) }}%
+            <NBadge v-if="b.battery_health_percent != null" :variant="b.battery_health_percent >= 80 ? 'success' : b.battery_health_percent >= 60 ? 'warning' : 'danger'">
+              {{ b.battery_health_percent.toFixed(1).replace('.', ',') }} %
             </NBadge>
+            <span v-else class="muted">non mesurable</span>
           </div>
-          <div class="info-row"><span>Autonomie estimée</span><span>{{ b.estimated_run_time }}</span></div>
-          <div class="info-row"><span>Nombre de cycles</span><span>{{ b.cycle_count > 0 ? b.cycle_count : 'N/A' }}</span></div>
-          <div class="info-row"><span>Capacité de conception</span><span>{{ b.design_capacity > 0 ? b.design_capacity + ' mWh' : 'N/A' }}</span></div>
-          <div class="info-row"><span>Capacité actuelle (pleine charge)</span><span>{{ b.full_charge_capacity > 0 ? b.full_charge_capacity + ' mWh' : 'N/A' }}</span></div>
-          <div class="info-row"><span>Usure (perte de capacité)</span>
-            <span v-if="b.design_capacity > 0 && b.full_charge_capacity > 0">
-              {{ (b.design_capacity - b.full_charge_capacity) }} mWh perdu(s)
-            </span>
-            <span v-else>N/A</span>
-          </div>
+          <div class="info-row"><span>Cycles de charge</span><span>{{ b.cycle_count != null ? b.cycle_count : 'non communiqué' }}</span></div>
+        </div>
+
+        <p class="batt-section">Autonomie</p>
+        <div class="info-grid">
+          <div class="info-row"><span>État</span><NBadge variant="info">{{ b.status }}</NBadge></div>
+          <div class="info-row"><span>Alimentation secteur</span><span>{{ b.power_online == null ? 'inconnu' : b.power_online ? 'branchée' : 'débranchée' }}</span></div>
+          <div class="info-row"><span>Autonomie restante</span><span>{{ b.time_to_empty_min != null ? minutesLabel(b.time_to_empty_min) + ' à la consommation actuelle' : 'disponible uniquement sur batterie' }}</span></div>
+          <div class="info-row"><span>Autonomie d'une charge complète</span><span>{{ b.full_runtime_min != null ? minutesLabel(b.full_runtime_min) + ' à la consommation actuelle' : 'disponible uniquement sur batterie' }}</span></div>
+          <div class="info-row"><span>Temps avant charge complète</span><span>{{ b.time_to_full_min != null ? minutesLabel(b.time_to_full_min) + ' à la puissance actuelle' : 'disponible uniquement en charge' }}</span></div>
+        </div>
+
+        <p class="batt-section">Identification</p>
+        <div class="info-grid">
+          <div class="info-row"><span>Chimie</span><NBadge variant="default">{{ b.chemistry }}</NBadge></div>
+          <div class="info-row"><span>Fabricant</span><span>{{ b.manufacturer || 'non communiqué' }}</span></div>
+          <div class="info-row"><span>Numéro de série</span><span>{{ b.serial_number || 'non communiqué' }}</span></div>
+          <div class="info-row"><span>Date de fabrication</span><span>{{ b.manufacture_date || 'non communiquée' }}</span></div>
+          <div class="info-row"><span>Source des capacités</span><span>{{ b.capacity_source }}</span></div>
         </div>
       </div>
     </div>

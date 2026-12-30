@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "BackupPage" });
 import { ref, onMounted, computed } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
@@ -63,38 +64,38 @@ interface BackupItem {
 
 const backupItems = ref<BackupItem[]>([
   // Scan complet du Diagnostic (gros element : materiel, securite, processus, services)
-  { id: "diagnostic_scan",     label: "Scan PC complet",       description: "Rapport Diagnostic complet (materiel, securite, processus, services) en JSON + HTML lisible", checked: true,  category: "Scan complet (Diagnostic)" },
+  { id: "diagnostic_scan",     label: "Scan PC complet",       description: "Rapport Diagnostic complet (matériel, sécurité, processus, services) en JSON + HTML lisible", checked: true,  category: "Scan complet (Diagnostic)" },
   // Logiciels & systeme
-  { id: "installed_apps",      label: "Apps installees",       description: "Liste complete de toutes les applications installees",                     checked: true,  category: "Logiciels & Système" },
+  { id: "installed_apps",      label: "Apps installées",       description: "Liste complète de toutes les applications installées",                     checked: true,  category: "Logiciels & Système" },
   { id: "winget_export",       label: "WinGet JSON",           description: "Export winget packages.json reinstallable avec winget import",              checked: true,  category: "Logiciels & Système" },
-  { id: "drivers",             label: "Drivers",               description: "Sauvegarde des pilotes du systeme via driverquery",                        checked: true,  category: "Logiciels & Système" },
-  { id: "windows_features",    label: "Features Windows",      description: "Fonctionnalites Windows activees/desactivees",                              checked: false, category: "Logiciels & Système" },
-  { id: "installed_fonts",     label: "Polices installees",    description: "Liste de toutes les polices du systeme",                                   checked: false, category: "Logiciels & Système" },
-  { id: "hotfixes",            label: "Correctifs KB",         description: "Liste des mises a jour et correctifs installes (Get-HotFix)",               checked: false, category: "Logiciels & Système" },
+  { id: "drivers",             label: "Drivers",               description: "Sauvegarde des pilotes du système via driverquery",                        checked: true,  category: "Logiciels & Système" },
+  { id: "windows_features",    label: "Features Windows",      description: "Fonctionnalités Windows activées/désactivées",                              checked: false, category: "Logiciels & Système" },
+  { id: "installed_fonts",     label: "Polices installées",    description: "Liste de toutes les polices du système",                                   checked: false, category: "Logiciels & Système" },
+  { id: "hotfixes",            label: "Correctifs KB",         description: "Liste des mises à jour et correctifs installés (Get-HotFix)",               checked: false, category: "Logiciels & Système" },
   // Reseau & securite
-  { id: "network_config",      label: "Config reseau",         description: "Configuration IP, DNS, Wi-Fi, passerelle",                                  checked: true,  category: "Réseau & Sécurité" },
+  { id: "network_config",      label: "Config réseau",         description: "Configuration IP, DNS, Wi-Fi, passerelle",                                  checked: true,  category: "Réseau & Sécurité" },
   { id: "wifi_passwords",      label: "Mots de passe WiFi",    description: "Profils WiFi avec mots de passe en clair",                                  checked: true,  category: "Réseau & Sécurité" },
-  { id: "firewall_rules",      label: "Regles firewall",       description: "Export des regles du pare-feu Windows",                                    checked: false, category: "Réseau & Sécurité" },
-  { id: "network_shares",      label: "Partages reseau",       description: "Lecteurs reseau mappes et partages SMB",                                   checked: false, category: "Réseau & Sécurité" },
+  { id: "firewall_rules",      label: "Règles firewall",       description: "Export des règles du pare-feu Windows",                                    checked: false, category: "Réseau & Sécurité" },
+  { id: "network_shares",      label: "Partages réseau",       description: "Lecteurs réseau mappés et partages SMB",                                   checked: false, category: "Réseau & Sécurité" },
   { id: "hosts_file",          label: "Fichier hosts",         description: "Copie du fichier C:\\Windows\\System32\\drivers\\etc\\hosts",              checked: false, category: "Réseau & Sécurité" },
-  { id: "vpn_profiles",        label: "Profils VPN",           description: "Connexions VPN configurees (nom, serveur, type de tunnel)",                 checked: false, category: "Réseau & Sécurité" },
+  { id: "vpn_profiles",        label: "Profils VPN",           description: "Connexions VPN configurées (nom, serveur, type de tunnel)",                 checked: false, category: "Réseau & Sécurité" },
   // Licences
-  { id: "windows_license",     label: "Cle Windows",           description: "Cle de produit Windows extraite en clair via WMI/registry",               checked: true,  category: "Licences" },
-  { id: "bitlocker_keys",      label: "Cles BitLocker",        description: "Cle(s) de recuperation BitLocker en clair via PowerShell",                 checked: true,  category: "Licences" },
-  { id: "office_license",      label: "Cle Office",            description: "Cle de produit Microsoft Office extraite en clair via OSPP.vbs",           checked: true,  category: "Licences" },
+  { id: "windows_license",     label: "Clé Windows",           description: "Clé de produit Windows extraite en clair via WMI/registry",               checked: true,  category: "Licences" },
+  { id: "bitlocker_keys",      label: "Clés BitLocker",        description: "Clé(s) de récupération BitLocker en clair via PowerShell",                 checked: true,  category: "Licences" },
+  { id: "office_license",      label: "Clé Office",            description: "Clé de produit Microsoft Office extraite en clair via OSPP.vbs",           checked: true,  category: "Licences" },
   // Navigateurs
   { id: "chrome_bookmarks",    label: "Favoris Chrome",        description: "Favoris Google Chrome (Bookmarks JSON)",                                   checked: false, category: "Navigateurs" },
   { id: "edge_bookmarks",      label: "Favoris Edge",          description: "Favoris Microsoft Edge (Bookmarks JSON)",                                  checked: false, category: "Navigateurs" },
   { id: "brave_bookmarks",     label: "Favoris Brave",         description: "Favoris navigateur Brave (Bookmarks JSON)",                                checked: false, category: "Navigateurs" },
   // Demarrage & taches
-  { id: "startup_programs",    label: "Programmes demarrage",  description: "Liste des programmes au demarrage (HKCU + HKLM Run)",                      checked: true,  category: "Démarrage & Tâches" },
-  { id: "scheduled_tasks",     label: "Taches planifiees",     description: "Taches planifiees Windows actives (Get-ScheduledTask)",                     checked: false, category: "Démarrage & Tâches" },
-  { id: "scheduled_tasks_xml", label: "Taches planifiees XML", description: "Export XML complet reimportable (schtasks /query /xml)",                    checked: false, category: "Démarrage & Tâches" },
-  { id: "services",            label: "Services Windows",      description: "Tous les services : nom, etat, type de demarrage",                          checked: false, category: "Démarrage & Tâches" },
+  { id: "startup_programs",    label: "Programmes au démarrage",  description: "Liste des programmes au démarrage (HKCU + HKLM Run)",                      checked: true,  category: "Démarrage & Tâches" },
+  { id: "scheduled_tasks",     label: "Tâches planifiées",     description: "Tâches planifiées Windows actives (Get-ScheduledTask)",                     checked: false, category: "Démarrage & Tâches" },
+  { id: "scheduled_tasks_xml", label: "Tâches planifiées XML", description: "Export XML complet reimportable (schtasks /query /xml)",                    checked: false, category: "Démarrage & Tâches" },
+  { id: "services",            label: "Services Windows",      description: "Tous les services : nom, état, type de démarrage",                          checked: false, category: "Démarrage & Tâches" },
   { id: "registry_export",     label: "Export registre Run",   description: "Export partiel registre utilisateur (Run, Shell, Winlogon)",                checked: false, category: "Démarrage & Tâches" },
   // Dev
-  { id: "env_variables",       label: "Variables env.",        description: "Variables d'environnement systeme et utilisateur",                          checked: true,  category: "Développeur" },
-  { id: "ssh_keys",            label: "Cles SSH",              description: "Fichiers ~/.ssh/ (id_rsa, id_ed25519, known_hosts, config)",               checked: false, category: "Développeur" },
+  { id: "env_variables",       label: "Variables env.",        description: "Variables d'environnement système et utilisateur",                          checked: true,  category: "Développeur" },
+  { id: "ssh_keys",            label: "Clés SSH",              description: "Fichiers ~/.ssh/ (id_rsa, id_ed25519, known_hosts, config)",               checked: false, category: "Développeur" },
   { id: "pip_packages",        label: "Packages Python",       description: "pip freeze > requirements.txt",                                            checked: false, category: "Développeur" },
   { id: "vscode_extensions",   label: "Extensions VSCode",     description: "code --list-extensions",                                                  checked: false, category: "Développeur" },
   { id: "wsl_config",          label: "Config WSL",            description: "Liste distros WSL + copie de .wslconfig",                                  checked: false, category: "Développeur" },
@@ -102,14 +103,14 @@ const backupItems = ref<BackupItem[]>([
   // Matériel
   { id: "system_components",   label: "Composants PC",         description: "CPU, GPU, RAM, SSD/HDD, Carte mère, BIOS — rapport complet",              checked: true,  category: "Matériel" },
   { id: "power_plans",         label: "Plans d'alimentation",  description: "Export de tous les plans d'alimentation (powercfg /export)",               checked: false, category: "Matériel" },
-  { id: "printer_config",      label: "Imprimantes",           description: "Liste des imprimantes installes et leurs pilotes",                         checked: false, category: "Matériel" },
-  { id: "battery",             label: "Batterie",              description: "Sante, cycles et capacite de la batterie (portables)",                      checked: false, category: "Matériel" },
+  { id: "printer_config",      label: "Imprimantes",           description: "Liste des imprimantes installées et leurs pilotes",                         checked: false, category: "Matériel" },
+  { id: "battery",             label: "Batterie",              description: "Santé, cycles et capacité de la batterie (portables)",                      checked: false, category: "Matériel" },
   // Divers
   { id: "folder_sizes",        label: "Tailles dossiers",      description: "Top 30 dossiers les plus volumineux sur C:",                               checked: false, category: "Divers" },
-  { id: "desktop_files",       label: "Fichiers Bureau",       description: "Liste des fichiers presents sur le Bureau",                                checked: false, category: "Divers" },
-  { id: "suspicious_processes",label: "Processus suspects",    description: "Processus hors dossiers systeme standards (hors System32/PF)",             checked: false, category: "Divers" },
-  { id: "restore_points",      label: "Points de restauration",description: "Liste des points de restauration systeme",                                 checked: false, category: "Divers" },
-  { id: "event_logs",          label: "Journaux d'evenements", description: "Erreurs/avertissements System + Application (7 derniers jours)",            checked: false, category: "Divers" },
+  { id: "desktop_files",       label: "Fichiers Bureau",       description: "Liste des fichiers présents sur le Bureau",                                checked: false, category: "Divers" },
+  { id: "suspicious_processes",label: "Processus suspects",    description: "Processus hors dossiers système standards (hors System32/PF)",             checked: false, category: "Divers" },
+  { id: "restore_points",      label: "Points de restauration",description: "Liste des points de restauration système",                                 checked: false, category: "Divers" },
+  { id: "event_logs",          label: "Journaux d'événements", description: "Erreurs/avertissements System + Application (7 derniers jours)",            checked: false, category: "Divers" },
 ]);
 
 // Groupement par catégorie
@@ -207,7 +208,7 @@ async function backupEverything() {
 async function createBackup() {
   const selected = backupItems.value.filter((i) => i.checked).map((i) => i.id);
   if (selected.length === 0) {
-    notify.warning("Aucun element", "Selectionnez au moins un element a sauvegarder.");
+    notify.warning("Aucun élément", "Sélectionnez au moins un élément à sauvegarder.");
     return;
   }
 
@@ -332,16 +333,12 @@ onMounted(loadBackups);
 <template>
   <div class="backup">
     <!-- Header -->
-    <div class="page-header">
-      <div>
-        <h1>Sauvegarde</h1>
-        <p class="page-subtitle">Sauvegardez la configuration de votre systeme</p>
-      </div>
+    <PageHeader subtitle="Sauvegardez la configuration de votre système">
       <NButton variant="ghost" size="sm" @click="openBackupFolder">
         <FolderOpen :size="14" />
         Ouvrir le dossier
       </NButton>
-    </div>
+    </PageHeader>
 
     <div class="backup-grid">
       <!-- Backup items selection -->
@@ -349,7 +346,7 @@ onMounted(loadBackups);
         <template #header>
           <div class="section-header">
             <Save :size="16" />
-            <span>Elements a sauvegarder</span>
+            <span>Éléments à sauvegarder</span>
             <div class="header-btns">
               <div class="preset-btns">
                 <button class="preset-btn preset-essential" @click="applyPreset('essential')" title="Sélection recommandée">Essentiel</button>
@@ -413,7 +410,7 @@ onMounted(loadBackups);
         </div>
 
         <div class="backup-actions">
-          <span class="selected-count">{{ selectedCount }} / {{ backupItems.length }} selectionne(s) <span style="color:var(--text-muted);font-size:11px">· {{ estimatedSizeLabel }}</span></span>
+          <span class="selected-count">{{ selectedCount }} / {{ backupItems.length }} sélectionné(s) <span style="color:var(--text-muted);font-size:11px">· {{ estimatedSizeLabel }}</span></span>
           <div style="display:flex;gap:8px">
             <NButton
               variant="secondary"
@@ -432,7 +429,7 @@ onMounted(loadBackups);
               @click="createBackup"
             >
               <Save :size="14" />
-              Creer la sauvegarde
+              Créer la sauvegarde
             </NButton>
           </div>
         </div>
@@ -448,25 +445,25 @@ onMounted(loadBackups);
           <CheckCircle :size="18" :style="{ color: backupResult.failed_count > 0 ? 'var(--warning, #f59e0b)' : 'var(--success)' }" />
           <div class="result-info" style="width:100%">
             <p class="result-title">
-              {{ backupResult.failed_count > 0 ? 'Sauvegarde terminee (avec des echecs)' : 'Sauvegarde creee avec succes' }}
+              {{ backupResult.failed_count > 0 ? 'Sauvegarde terminée (avec des échecs)' : 'Sauvegarde créée avec succès' }}
             </p>
             <p class="result-path font-mono">{{ backupResult.path }}</p>
             <!-- Recapitulatif reel : plus de saut silencieux -->
             <div class="recap-pills">
-              <span class="recap-pill ok">{{ backupResult.ok_count }} collecte(s)</span>
+              <span class="recap-pill ok">{{ backupResult.ok_count }} collecté(s)</span>
               <span class="recap-pill vide">{{ backupResult.empty_count }} vide(s)</span>
-              <span class="recap-pill echec" :class="{ none: backupResult.failed_count === 0 }">{{ backupResult.failed_count }} echec(s)</span>
+              <span class="recap-pill echec" :class="{ none: backupResult.failed_count === 0 }">{{ backupResult.failed_count }} échec(s)</span>
             </div>
             <!-- Detail des echecs -->
             <div v-if="failedItems.length > 0" class="recap-detail">
-              <p class="recap-detail-title">Elements en echec :</p>
+              <p class="recap-detail-title">Éléments en échec :</p>
               <ul>
                 <li v-for="it in failedItems" :key="it.id"><strong>{{ it.name }}</strong> — {{ it.detail }}</li>
               </ul>
             </div>
             <!-- Detail des vides (legitime) -->
             <div v-if="emptyItems.length > 0" class="recap-detail muted">
-              <p class="recap-detail-title">Vides (rien a sauvegarder, normal) :</p>
+              <p class="recap-detail-title">Vides (rien à sauvegarder, normal) :</p>
               <p class="recap-empty-list">{{ emptyItems.map(i => i.name).join(', ') }}</p>
             </div>
           </div>
@@ -478,7 +475,7 @@ onMounted(loadBackups);
         <template #header>
           <div class="section-header">
             <FolderArchive :size="16" />
-            <span>Sauvegardes precedentes</span>
+            <span>Sauvegardes précédentes</span>
             <NButton variant="secondary" size="sm" :loading="backupsLoading" @click="loadBackups" style="margin-left: auto">
               <RefreshCw :size="14" />
             </NButton>
@@ -492,7 +489,7 @@ onMounted(loadBackups);
 
         <div v-else-if="previousBackups.length === 0" class="empty-state">
           <FolderArchive :size="32" style="color: var(--text-muted); opacity: 0.3" />
-          <p>Aucune sauvegarde trouvee</p>
+          <p>Aucune sauvegarde trouvée</p>
         </div>
 
         <div v-else class="backups-list">
@@ -525,16 +522,7 @@ onMounted(loadBackups);
   gap: 16px;
 }
 
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-}
 
-.page-header h1 {
-  font-size: 24px;
-  font-weight: 700;
-}
 
 .page-subtitle {
   color: var(--text-muted);

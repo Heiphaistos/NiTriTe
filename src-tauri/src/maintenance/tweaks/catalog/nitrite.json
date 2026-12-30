@@ -1,0 +1,56 @@
+[
+ {
+  "id": "nitrite.ipv6-cartes",
+  "category": "Réseau",
+  "name": "Désactiver IPv6 sur les cartes réseau",
+  "description": "Décoche IPv6 sur chaque carte où il est actif. L'annulation ne le réactive que sur les cartes où il l'était.",
+  "risk": "Modere",
+  "reboot": false,
+  "gaming": false,
+  "oneClick": false,
+  "ops": [
+   {
+    "type": "cmd",
+    "apply": "$ErrorActionPreference='Stop'; $d=$env:NITRITE_DATA; $mk=Join-Path $d 'ipv6-cartes.txt'; New-Item $d -ItemType Directory -Force | Out-Null; $on=@(Get-NetAdapterBinding -ComponentID ms_tcpip6 | Where-Object { $_.Enabled }); if (-not (Test-Path $mk)) { Set-Content -Path $mk -Value @($on | ForEach-Object { $_.Name }) -Encoding UTF8 }; foreach ($b in $on) { Disable-NetAdapterBinding -Name $b.Name -ComponentID ms_tcpip6 }",
+    "revert": "$ErrorActionPreference='Stop'; $mk=Join-Path $env:NITRITE_DATA 'ipv6-cartes.txt'; if (-not (Test-Path $mk)) { exit 0 }; foreach ($n in @(Get-Content $mk -Encoding UTF8 | Where-Object { $_ })) { if (Get-NetAdapter -Name $n -ErrorAction SilentlyContinue) { Enable-NetAdapterBinding -Name $n -ComponentID ms_tcpip6 } }; Remove-Item $mk -Force"
+   }
+  ]
+ },
+ {
+  "id": "nitrite.teredo",
+  "category": "Réseau",
+  "name": "Désactiver Teredo",
+  "description": "Coupe le tunnel IPv6 Teredo. Certains jeux Xbox en ont besoin pour le multijoueur.",
+  "risk": "Modere",
+  "reboot": false,
+  "gaming": false,
+  "oneClick": false,
+  "ops": [
+   {
+    "type": "cmd",
+    "apply": "$o = netsh interface teredo set state disabled 2>&1; if ($LASTEXITCODE -ne 0) { Write-Error ($o -join ' '); exit 1 }",
+    "revert": "$o = netsh interface teredo set state default 2>&1; if ($LASTEXITCODE -ne 0) { Write-Error ($o -join ' '); exit 1 }"
+   }
+  ]
+ },
+ {
+  "id": "nitrite.mdns",
+  "category": "Réseau",
+  "name": "Désactiver mDNS",
+  "description": "Coupe la résolution de noms multidiffusion (mDNS). Peut empêcher de trouver une imprimante ou un Chromecast par son nom.",
+  "risk": "Modere",
+  "reboot": true,
+  "gaming": false,
+  "oneClick": false,
+  "ops": [
+   {
+    "type": "reg",
+    "hive": "HKLM",
+    "key": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters",
+    "name": "EnableMDNS",
+    "kind": "DWord",
+    "value": 0
+   }
+  ]
+ }
+]

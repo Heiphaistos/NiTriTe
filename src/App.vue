@@ -16,7 +16,9 @@ import { useProactiveAlerts } from "@/composables/useProactiveAlerts";
 import { logger } from "@/utils/logger";
 import { sdiRelease } from "@/utils/sdiGuard";
 import { startAutoUpdate } from "@/composables/useAutoUpdate";
-import { runLimited, startupConcurrency, pollMultiplier } from "@/utils/perfProfile";
+import { runLimited, startupConcurrency, pollMultiplier, startupProbeCount, startupBudgetMs, withinBudget } from "@/utils/perfProfile";
+import JobsPanel from "@/components/shared/JobsPanel.vue";
+import { useJobsStore } from "@/stores/jobs";
 
 const { start: startAlerts, stop: stopAlerts } = useProactiveAlerts();
 const appVersion = __APP_VERSION__;
@@ -70,18 +72,13 @@ const appStore    = useAppStore();
 const layoutStore = useLayoutStore();
 const dataCache   = useDataCache();
 const uiModelStore = useUiModelStore();
+const jobsStore = useJobsStore();
 const shellComponent = computed(() => shellFor(uiModelStore.model));
 
 const sidebarCollapsed = ref(false);
 const searchOpen       = ref(false);
 const shortcutsOpen    = ref(false);
 const appReady         = ref(false);
-
-// Vidéo de fond du splash : une fois terminée (elle ne boucle pas), on la
-// démonte et on affiche sa dernière frame en image statique — évite de
-// garder un <video> arrêté en mémoire si le chargement traîne encore.
-// Profil léger : pas de décodage vidéo pendant le démarrage, image fixe directe.
-const splashVideoEnded = ref(appStore.perfTier === "light");
 
 // ── Preloader ──────────────────────────────────────────────────────────────────
 interface LoadTask { label: string; status: "pending" | "running" | "done" | "error" }
@@ -170,6 +167,8 @@ onMounted(async () => {
   startAlerts(60000);
   // Masquer le préloader HTML natif dès que Vue est prêt
   window.__hideNativeBoot?.();
+  // Suivi des opérations longues : à l'écoute avant tout le reste.
+  void jobsStore.start();
 
   await nextTick();
 
@@ -231,13 +230,48 @@ onMounted(async () => {
     [19, "get_certificates"], [20, "get_scheduled_tasks"], [21, "get_environment_variables"],
     [22, "get_bios_info"], [23, "ai_find_llamacpp_server"],
   ];
-  await runLimited(probes.map(([idx, cmd, args]) => () => load(idx, cmd, args)), startupConcurrency(appStore.perfTier));
+  // PC modeste : seules les premieres sondes sont prechargees, le reste est lu
+  // a l'ouverture de chaque page. Et dans tous les cas l'ecran de chargement a
+  // une duree maximale : au-dela, l'application s'ouvre et les sondes encore
+  // en cours finissent en arriere-plan.
+  const preload = probes.slice(0, startupProbeCount(appStore.perfTier, probes.length));
+  for (const [idx] of probes.slice(preload.length)) loadTasks.value[idx].status = "done";
+  const startedAt = performance.now();
+  const probing = runLimited(preload.map(([idx, cmd, args]) => () => load(idx, cmd, args)), startupConcurrency(appStore.perfTier));
+  const budget = Math.max(0, startupBudgetMs(appStore.perfTier) - (performance.now() - startedAt));
+  if (!(await withinBudget(probing, budget))) {
+    for (const t of loadTasks.value) if (t.status !== "done") t.status = "done";
+  }
 
   // ── Handler fermeture ──
   try {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     const win = getCurrentWindow();
     await win.listen("tauri://close-requested", async () => {
+      // Une récupération, un clonage ou une image en cours serait coupé net :
+      // on demande confirmation avant de fermer.
+      // Une réparation de système de fichiers ne s'interrompt pas : fermer
+      // NiTriTe ne doit ni la couper ni la laisser tourner sans fenêtre.
+      const locked = jobsStore.active.filter(j => !j.can_cancel);
+      if (locked.length > 0) {
+        jobsStore.panelOpen = true;
+        const { message } = await import("@tauri-apps/plugin-dialog");
+        await message(
+          `${locked.map(j => j.title).join(" ; ")}\n\nCette opération ne peut pas être interrompue sans risque pour le disque. Attendez sa fin avant de fermer NiTriTe.`,
+          { title: "NiTriTe — opération en cours", kind: "warning" },
+        );
+        return;
+      }
+      if (jobsStore.hasActive) {
+        jobsStore.panelOpen = true;
+        const { confirm } = await import("@tauri-apps/plugin-dialog");
+        const quit = await confirm(
+          `${jobsStore.active.length} opération(s) en cours (${jobsStore.active.map(j => j.title).join(" ; ")}).\n\nFermer NiTriTe maintenant les interrompra. Fermer quand même ?`,
+          { title: "NiTriTe — opération en cours", kind: "warning", okLabel: "Fermer quand même", cancelLabel: "Rester" },
+        );
+        if (!quit) return;
+        await Promise.all(jobsStore.active.map(j => jobsStore.cancel(j.id).catch(() => false)));
+      }
       if (window.__nitrite_sdi_active) { sdiRelease(); return; }
       try { if (inv) await inv("cleanup_on_exit"); } catch { await win.destroy(); }
     });
@@ -254,24 +288,14 @@ onMounted(async () => {
   <Transition name="splash">
     <div v-if="!appReady" class="splash-screen" :class="`splash--${uiModelStore.model}`">
 
-      <!-- ── Fond vidéo (sans son) — se fige sur la dernière image si le
-           chargement dure plus longtemps que la vidéo ── -->
-      <video
-        v-if="!splashVideoEnded"
-        class="splash-bg-media"
-        src="/splash.mp4"
-        autoplay
-        muted
-        playsinline
-        disablepictureinpicture
-        preload="auto"
-        @ended="splashVideoEnded = true"
-      />
+      <!-- ── Fond : image fixe du robot qui salue. Plus de vidéo : le décodage
+           H.264 pendant les sondes de démarrage pénalisait les petites machines. ── -->
       <img
-        v-else
-        src="/splash-last-frame.jpg"
+        src="/splash-hello.jpg"
         class="splash-bg-media"
         alt=""
+        decoding="async"
+        draggable="false"
       />
 
       <!-- ── Fond statique ── -->
@@ -380,6 +404,7 @@ onMounted(async () => {
   </div>
 
   <NToast />
+  <JobsPanel />
   <SearchModal v-model="searchOpen" />
   <KeyboardShortcutsModal v-model="shortcutsOpen" />
 </template>
@@ -391,7 +416,7 @@ onMounted(async () => {
   background: var(--bg-primary, #09090b); overflow: hidden;
 }
 
-/* Vidéo/image de fond — plein écran, sous l'overlay et le contenu */
+/* Image de fond — plein écran, sous l'overlay et le contenu */
 .splash-bg-media {
   position: absolute; inset: 0; z-index: 0;
   width: 100%; height: 100%;
@@ -399,7 +424,7 @@ onMounted(async () => {
   pointer-events: none;
 }
 
-/* Overlay — assombrit la vidéo pour garder le texte lisible, glow orange au centre */
+/* Overlay — assombrit l'image pour garder le texte lisible, glow orange au centre */
 .splash-overlay {
   position: absolute; inset: 0; z-index: 1;
   background:

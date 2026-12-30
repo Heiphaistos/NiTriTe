@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DependencyManagerPage" });
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { invoke, invokeRaw } from "@/utils/invoke";
@@ -192,11 +193,7 @@ onUnmounted(() => { if (unlistenDeps) unlistenDeps(); });
 <template>
   <div class="dep-page">
     <!-- Header -->
-    <div class="page-header">
-      <div>
-        <h1><Package :size="22" style="margin-right:10px;vertical-align:middle;color:var(--accent-primary)" />Gestionnaire de Dépendances</h1>
-        <p class="page-subtitle">Vérifiez et installez les outils essentiels pour votre environnement</p>
-      </div>
+    <PageHeader subtitle="Vérifiez et installez les outils essentiels pour votre environnement">
       <div style="display:flex;gap:8px;align-items:center">
         <!-- Re-scanner -->
         <NButton variant="secondary" :disabled="loading" @click="checkAll">
@@ -210,7 +207,7 @@ onUnmounted(() => { if (unlistenDeps) unlistenDeps(); });
           {{ loading ? "Vérification..." : "Tout vérifier" }}
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Progression streaming -->
     <div v-if="loading" class="scan-progress-bar">
@@ -379,8 +376,6 @@ onUnmounted(() => { if (unlistenDeps) unlistenDeps(); });
 
 <style scoped>
 .dep-page { display:flex;flex-direction:column;gap:18px; }
-.page-header { display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px; }
-.page-header h1 { font-size:22px;font-weight:700; }
 .page-subtitle { color:var(--text-muted);font-size:13px;margin-top:3px; }
 .scan-progress-bar { display:flex;align-items:center;gap:10px;padding:9px 14px;background:color-mix(in srgb,var(--accent-primary) 8%,var(--bg-secondary));border:1px solid color-mix(in srgb,var(--accent-primary) 25%,var(--border));border-radius:var(--radius-md); }
 .scan-label { font-size:12px;color:var(--accent-primary);font-weight:600;white-space:nowrap; }

@@ -1,5 +1,7 @@
 import { invoke, invokeRaw, useNotificationStore, fullRegPath, mdCell, type Solution } from "./scanExportHelpers";
 import type { ScanResult, BatteryDetailed } from "@/types/diagnostic";
+import { batteryRows } from "@/utils/batteryFormat";
+import { textLines as bitlockerLines } from "@/utils/bitlockerFormat";
 
 export async function exportScanMd(
   scanResult: ScanResult | null,
@@ -74,15 +76,7 @@ export async function exportScanMd(
     L.push(`### 🔋 Batterie`, ``);
     L.push(...head("Propriété","Valeur"));
     for (const b of batteries) {
-      L.push(row("Nom",               b.name               || "N/A"));
-      L.push(row("Statut",            b.status             || "N/A"));
-      L.push(row("Charge",            b.estimated_charge_remaining != null ? `${b.estimated_charge_remaining}%` : "N/A"));
-      L.push(row("Autonomie estimée", b.estimated_run_time || "N/A"));
-      L.push(row("Capacité originale",  b.design_capacity      != null ? `${b.design_capacity} mWh` : "N/A"));
-      L.push(row("Capacité actuelle",   b.full_charge_capacity != null ? `${b.full_charge_capacity} mWh` : "N/A"));
-      L.push(row("Santé batterie",    b.battery_health_percent != null ? `${b.battery_health_percent.toFixed(0)}%` : "N/A"));
-      L.push(row("Chimie",            b.chemistry          || "N/A"));
-      L.push(row("Cycles",            b.cycle_count        != null ? String(b.cycle_count) : "N/A"));
+      for (const [label, value] of batteryRows(b)) L.push(row(label, value));
       if (batteries.length > 1) L.push(``, `---`, ``);
     }
     L.push(``);
@@ -113,13 +107,7 @@ export async function exportScanMd(
     row("Type activation Windows",  sr.activation_type || "N/A"),
     row("Type activation Office",   sr.office_activation_type || "N/A"),
   );
-  if (sr.bitlocker_volumes?.length) {
-    for (const bv of sr.bitlocker_volumes) {
-      const prot = bv.protection_status==="On"||bv.protection_status==="1";
-      L.push(row(`BitLocker ${bv.drive}`, prot?"🔒 Protégé":"🔓 Non protégé"));
-      if (bv.recovery_password) L.push(row("  Clé récupération", `\`${bv.recovery_password}\``));
-    }
-  } else { L.push(row("BitLocker","Non configuré")); }
+  L.push(``, `**BitLocker**`, ``, "```", ...bitlockerLines(sr.bitlocker_volumes, sr.bitlocker_error, sr.bitlocker_checked), "```");
   L.push(``);
 
   L.push(`### 🛡️ Intégrité Système (DISM / SFC)`, ``);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted, onUnmounted } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
 import type { SystemMonitorPayload } from "@/types/diagnostic";
@@ -8,7 +9,6 @@ import NButton from "@/components/ui/NButton.vue";
 import NProgress from "@/components/ui/NProgress.vue";
 import NSpinner from "@/components/ui/NSpinner.vue";
 import NBadge from "@/components/ui/NBadge.vue";
-import DiagBanner from "@/components/ui/DiagBanner.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import {
   Cpu, MemoryStick, HardDrive, Wifi,
@@ -143,7 +143,7 @@ function checkAlerts(d: MonitorData) {
   if (d.cpu_usage > 90 && !alerts.value.find(a => a.message.includes("CPU") && a.level === "danger"))
     alerts.value.unshift({ level: "danger", message: `CPU critique : ${Math.round(d.cpu_usage)}%`, time: now });
   else if (d.cpu_usage > 75 && !alerts.value.find(a => a.message.includes("CPU") && a.level === "warning"))
-    alerts.value.unshift({ level: "warning", message: `CPU eleve : ${Math.round(d.cpu_usage)}%`, time: now });
+    alerts.value.unshift({ level: "warning", message: `CPU élevé : ${Math.round(d.cpu_usage)}%`, time: now });
   if (d.ram_percent > 90 && !alerts.value.find(a => a.message.includes("RAM") && a.level === "danger"))
     alerts.value.unshift({ level: "danger", message: `RAM critique : ${Math.round(d.ram_percent)}%`, time: now });
   if (alerts.value.length > 20) alerts.value = alerts.value.slice(0, 20);
@@ -270,14 +270,8 @@ onUnmounted(() => {
 
 <template>
   <div class="monitoring">
-    <DiagBanner :icon="Activity" title="Monitoring Temps Réel" desc="CPU, RAM, GPU, réseau et processus en direct" color="blue" />
-
     <!-- Header -->
-    <div class="page-header">
-      <div>
-        <h1>Monitoring Temps Réel</h1>
-        <p class="page-subtitle">Surveillance en direct des ressources système</p>
-      </div>
+    <PageHeader subtitle="Surveillance en direct des ressources système">
       <div class="header-actions">
         <NBadge :variant="paused ? 'warning' : 'success'">{{ paused ? "En pause" : "En direct" }}</NBadge>
 
@@ -314,7 +308,7 @@ onUnmounted(() => {
           {{ paused ? "Reprendre" : "Pause" }}
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Annotation form inline -->
     <div v-if="showAnnotationForm" class="annotation-form">
@@ -569,8 +563,6 @@ onUnmounted(() => {
 
 <style scoped>
 .monitoring { display: flex; flex-direction: column; gap: 16px; }
-.page-header { display: flex; justify-content: space-between; align-items: flex-start; }
-.page-header h1 { font-size: 24px; font-weight: 700; }
 .page-subtitle { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
 .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }

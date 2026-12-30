@@ -30,7 +30,7 @@ function proposer(version: string, actuelle: string, notes: string): Promise<boo
   return ask(
     `Nitrite ${version} est disponible (vous avez la ${actuelle}).` +
       (notes ? `\n\n${notes}` : "") +
-      "\n\nVoulez-vous la mettre a jour maintenant ? L'application redemarrera.",
+      "\n\nVoulez-vous la mettre à jour maintenant ? L'application redémarrera.",
     { title: "Une nouvelle version est sortie", kind: "info" },
   );
 }
@@ -41,11 +41,11 @@ async function majInstallee(silencieux: boolean): Promise<boolean> {
   // Signature post-quantique (ML-DSA-65) du manifeste : refus sans elle (voir pq_update.rs).
   if (update) await invoke("update_verify_pq", { raw: update.rawJson });
   if (!update) {
-    if (!silencieux) await message("Nitrite est a jour.", { title: "Mise a jour" });
+    if (!silencieux) await message("Nitrite est à jour.", { title: "Mise à jour" });
     return false;
   }
 
-  logger.info("SYSTEM", `Mise a jour disponible : ${update.version}`);
+  logger.info("SYSTEM", `Mise à jour disponible : ${update.version}`);
   if (!(await proposer(update.version, update.currentVersion, update.body ?? ""))) return false;
 
   // Ne rend jamais la main : le plugin arrete l'application pour laisser
@@ -58,15 +58,15 @@ async function majInstallee(silencieux: boolean): Promise<boolean> {
 async function majPortable(silencieux: boolean): Promise<boolean> {
   const maj = await invoke<MajPortable | null>("portable_maj_verifier");
   if (!maj) {
-    if (!silencieux) await message("Nitrite est a jour.", { title: "Mise a jour" });
+    if (!silencieux) await message("Nitrite est à jour.", { title: "Mise à jour" });
     return false;
   }
 
-  logger.info("SYSTEM", `Mise a jour disponible : ${maj.version}`);
+  logger.info("SYSTEM", `Mise à jour disponible : ${maj.version}`);
   if (!(await proposer(maj.version, maj.version_actuelle, maj.notes))) return false;
 
   await invoke("portable_maj_appliquer", { maj }, 300_000);
-  logger.info("SYSTEM", `Mise a jour portable installee : ${maj.version}`);
+  logger.info("SYSTEM", `Mise à jour portable installée : ${maj.version}`);
   await relaunch();
   return true;
 }
@@ -95,9 +95,9 @@ export async function checkForUpdate(silencieux = true): Promise<boolean> {
   } catch (e) {
     // Canal injoignable, serveur en panne, signature refusee : l'utilisateur
     // continue de travailler avec la version qu'il a.
-    logger.error("SYSTEM", "Verification de mise a jour impossible", e);
+    logger.error("SYSTEM", "Vérification de mise à jour impossible", e);
     if (!silencieux) {
-      await message(`Verification impossible : ${e}`, { title: "Mise a jour", kind: "error" });
+      await message(`Vérification impossible : ${e}`, { title: "Mise à jour", kind: "error" });
     }
     return false;
   } finally {

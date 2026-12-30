@@ -59,7 +59,7 @@ export const kbWindows11: KBCategory[] = [
           "Créer un point manuellement : Protection du système > Créer (5 min, 500MB - 2GB)",
           "Réinitialiser le PC (garder fichiers) : Paramètres > Système > Récupération > Réinitialiser",
           "Réinitialiser le PC (tout effacer) : même chemin, choisir 'Tout supprimer'",
-          "Reinstallation depuis WinRE sans USB : Dépanner > Réinitialiser ce PC",
+          "Réinstallation depuis WinRE sans USB : Dépanner > Réinitialiser ce PC",
           "Restauration depuis image système (backup complet) : Panneau config > Récupération > Options avancées de récupération",
           "Utiliser les snapshots Hyper-V ou VMware si PC virtualisé",
           "Après réinstallation : utiliser NiTriTe Master Install pour réinstaller tous les programmes rapidement",

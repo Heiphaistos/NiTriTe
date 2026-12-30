@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted, onUnmounted, nextTick } from "vue";
 import { csvCell } from "@/composables/useExportData";
 import { invoke } from "@/utils/invoke";
@@ -265,11 +266,7 @@ onUnmounted(() => {
 
 <template>
   <div class="wifi-page">
-    <div class="page-header">
-      <div>
-        <h1>Analyseur WiFi</h1>
-        <p class="page-subtitle">Réseaux environnants, heatmap canaux, recommandations et export CSV</p>
-      </div>
+    <PageHeader subtitle="Réseaux environnants, heatmap canaux, recommandations et export CSV">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <NButton variant="secondary" size="sm" @click="exportCSV" :disabled="!networks.length">
           <Download :size="14" /> Export CSV
@@ -282,7 +279,7 @@ onUnmounted(() => {
           <RefreshCw :size="14" /> Rafraîchir
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <div v-if="loading" style="display:flex;justify-content:center;padding:40px"><NSpinner :size="24" /></div>
 
@@ -401,8 +398,6 @@ onUnmounted(() => {
 
 <style scoped>
 .wifi-page { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }

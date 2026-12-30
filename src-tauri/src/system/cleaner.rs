@@ -43,12 +43,122 @@ fn ps_run(ps: &str) -> Option<serde_json::Value> {
     ps_run_timeout(ps, 120)
 }
 
+/// Énumération sûre des fichiers d'un dossier, commune à l'analyse, au
+/// nettoyage et à la quarantaine (ils comptent donc exactement la même chose).
+///
+/// `Get-ChildItem -Recurse` de Windows PowerShell 5.1 SUIT les jonctions et
+/// liens symboliques : une jonction posée dans %TEMP% vers Documents (certains
+/// installeurs et outils de développement en créent) faisait supprimer les
+/// documents de l'utilisateur par « nettoyer les fichiers temporaires ». Ici,
+/// on ne descend jamais dans un point d'analyse (ReparsePoint).
+///
+/// `$minAgeHours` : ne retient que les fichiers non modifiés depuis ce délai.
+const SAFE_FILES_PS: &str = r#"
+function Get-SafeFiles([string]$root, [bool]$recurse = $true, [int]$minAgeHours = 0) {
+    $out = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
+    if (-not $root -or -not (Test-Path -LiteralPath $root -PathType Container)) { return ,$out }
+    $limit = (Get-Date).AddHours(-$minAgeHours)
+    $queue = New-Object 'System.Collections.Generic.Queue[string]'
+    $queue.Enqueue((Resolve-Path -LiteralPath $root).ProviderPath)
+    while ($queue.Count -gt 0) {
+        $dir = $queue.Dequeue()
+        try {
+            $di = New-Object System.IO.DirectoryInfo $dir
+            foreach ($f in $di.GetFiles()) {
+                if ($minAgeHours -le 0 -or $f.LastWriteTime -lt $limit) { $out.Add($f) }
+            }
+            if ($recurse) {
+                foreach ($sub in $di.GetDirectories()) {
+                    if (-not ($sub.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { $queue.Enqueue($sub.FullName) }
+                }
+            }
+        } catch {}
+    }
+    return ,$out
+}
+function Get-BrowserCaches([string]$userData) {
+    $all = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
+    if ($userData -and (Test-Path -LiteralPath $userData -PathType Container)) {
+        Get-ChildItem -LiteralPath $userData -Directory -EA SilentlyContinue |
+            Where-Object { $_.Name -eq 'Default' -or $_.Name -like 'Profile *' } |
+            ForEach-Object { $all.AddRange((Get-SafeFiles (Join-Path $_.FullName 'Cache'))) }
+    }
+    return ,$all
+}
+"#;
+
+/// Fichiers temporaires de moins de 24 h : conservés. Un installeur ou une
+/// mise à jour en attente de redémarrage y garde ce dont il a besoin.
+const TEMP_MIN_AGE_HOURS: u32 = 24;
+
+/// Cibles de nettoyage : (nom, catégorie). Liste unique pour l'analyse et le nettoyage.
+const TARGETS: &[(&str, &str)] = &[
+    ("%TEMP%", "Temp"),
+    ("Windows\\Temp", "Temp"),
+    ("Prefetch", "Système"),
+    ("Dumps mémoire", "Système"),
+    ("Logs CBS", "Logs"),
+    ("Windows Error Reports", "Logs"),
+    ("Corbeille", "Corbeille"),
+    ("Chrome Cache", "Navigateurs"),
+    ("Edge Cache", "Navigateurs"),
+    ("Firefox Cache", "Navigateurs"),
+    ("Windows Update Cache", "Windows Update"),
+    ("Thumbnails DB", "Cache système"),
+];
+
+/// Script qui range dans `$files` les fichiers d'une cible et dans `$path` son
+/// dossier. `None` : cible inconnue ou sans fichiers (Corbeille). Une seule
+/// définition par cible : l'analyse annonce exactement ce que le nettoyage supprime.
+fn target_files_ps(name: &str) -> Option<String> {
+    let age = TEMP_MIN_AGE_HOURS;
+    let body = match name {
+        "%TEMP%" => format!("$path=$env:TEMP;$files=Get-SafeFiles $path $true {age}"),
+        "Windows\\Temp" => format!("$path=\"$env:SystemRoot\\Temp\";$files=Get-SafeFiles $path $true {age}"),
+        "Prefetch" => "$path=\"$env:SystemRoot\\Prefetch\";$files=@(Get-SafeFiles $path $false|Where-Object{$_.Extension -ieq '.pf'})".to_string(),
+        "Dumps mémoire" => "$path=\"$env:SystemRoot\\Minidump\";$files=@(Get-SafeFiles $path $false|Where-Object{$_.Extension -ieq '.dmp'})+@(Get-Item -LiteralPath \"$env:SystemRoot\\MEMORY.DMP\" -EA SilentlyContinue)".to_string(),
+        // CBS.log est le journal en cours d'écriture : on ne retire que les archives.
+        "Logs CBS" => "$path=\"$env:SystemRoot\\Logs\\CBS\";$files=@(Get-SafeFiles $path $false|Where-Object{$_.Name -ine 'CBS.log'})".to_string(),
+        "Windows Error Reports" => "$path=\"$env:LOCALAPPDATA\\Microsoft\\Windows\\WER\\ReportArchive\";$files=Get-SafeFiles $path".to_string(),
+        "Chrome Cache" => "$path=\"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\";$files=Get-BrowserCaches $path".to_string(),
+        "Edge Cache" => "$path=\"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\";$files=Get-BrowserCaches $path".to_string(),
+        "Firefox Cache" => "$path=\"$env:LOCALAPPDATA\\Mozilla\\Firefox\\Profiles\";$files=New-Object 'System.Collections.Generic.List[System.IO.FileInfo]';if(Test-Path -LiteralPath $path){Get-ChildItem -LiteralPath $path -Directory -EA SilentlyContinue|ForEach-Object{$files.AddRange((Get-SafeFiles (Join-Path $_.FullName 'cache2')))}}".to_string(),
+        "Windows Update Cache" => "$path=\"$env:SystemRoot\\SoftwareDistribution\\Download\";$files=Get-SafeFiles $path".to_string(),
+        "Thumbnails DB" => "$path=\"$env:LOCALAPPDATA\\Microsoft\\Windows\\Explorer\";$files=@(Get-SafeFiles $path $false|Where-Object{$_.Name -like 'thumbcache_*.db' -or $_.Name -like 'iconcache_*.db'})".to_string(),
+        _ => return None,
+    };
+    Some(body)
+}
+
 /// Fragment PowerShell commun : supprime chaque fichier de `$files`, compte
 /// réellement ce qui a été supprimé ($b/$c) et les échecs ($errs).
-const DELETE_FILES_PS: &str = "$b=0;$c=0;$errs=0;$files|ForEach-Object{try{Remove-Item -LiteralPath $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}};@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress";
+/// `-LiteralPath` : un nom de fichier à crochets (« page[1].htm », courant
+/// dans les caches) n'est pas un motif de recherche.
+const DELETE_FILES_PS: &str = "$b=0;$c=0;$errs=0;foreach($f in @($files)){if(-not $f){continue};$len=$f.Length;try{Remove-Item -LiteralPath $f.FullName -Force -EA Stop;$b+=$len;$c++}catch{$errs++}};";
+const RESULT_PS: &str = "@{freed=[math]::Round($b/1MB,2);count=$c;errs=$errs;ok=($errs -eq 0);note=[string]$note}|ConvertTo-Json -Compress";
 
-// Anti-freeze : PowerShell (calcul tailles dossiers) est bloquant —
-// jamais inline sur le thread de commande.
+/// Mesure une cible : taille et nombre de fichiers réellement concernés.
+fn measure_target(name: &str, category: &str) -> CleanTarget {
+    let ps = if name == "Corbeille" {
+        // Taille réelle de chaque élément (propriété System.Size), jamais une estimation.
+        "$path='';$cnt=0;$bytes=0;try{$items=@((New-Object -ComObject Shell.Application).Namespace(0xA).Items());$cnt=$items.Count;$bytes=($items|ForEach-Object{[double]$_.ExtendedProperty('System.Size')}|Measure-Object -Sum).Sum}catch{};@{path=$path;mb=if($bytes){[math]::Round($bytes/1MB,2)}else{0};count=$cnt}|ConvertTo-Json -Compress".to_string()
+    } else {
+        let Some(files) = target_files_ps(name) else {
+            return CleanTarget { name: name.to_string(), category: category.to_string(), ..Default::default() };
+        };
+        format!("{SAFE_FILES_PS}\n{files};$cnt=@($files|Where-Object{{$_}}).Count;$bytes=(@($files|Where-Object{{$_}})|Measure-Object -Property Length -Sum).Sum;@{{path=[string]$path;mb=if($bytes){{[math]::Round($bytes/1MB,2)}}else{{0}};count=$cnt}}|ConvertTo-Json -Compress")
+    };
+    let v = ps_run_timeout(&ps, 180);
+    CleanTarget {
+        name: name.to_string(),
+        path: v.as_ref().and_then(|v| v["path"].as_str()).unwrap_or("").to_string(),
+        size_mb: v.as_ref().and_then(|v| v["mb"].as_f64()).unwrap_or(0.0),
+        file_count: v.as_ref().and_then(|v| v["count"].as_u64()).unwrap_or(0) as u32,
+        category: category.to_string(),
+    }
+}
+
+/// Scan CCleaner-like: returns potential cleanup targets with sizes
 #[tauri::command]
 pub async fn get_clean_targets() -> Vec<CleanTarget> {
     tokio::task::spawn_blocking(get_clean_targets_blocking)
@@ -57,57 +167,7 @@ pub async fn get_clean_targets() -> Vec<CleanTarget> {
 }
 
 fn get_clean_targets_blocking() -> Vec<CleanTarget> {
-    let ps = r#"
-$items = @(
-    @{ name='%TEMP%'; path=$env:TEMP; cat='Temp' },
-    @{ name='Windows\Temp'; path='C:\Windows\Temp'; cat='Temp' },
-    @{ name='Prefetch'; path='C:\Windows\Prefetch'; cat='Système' },
-    @{ name='Dumps mémoire'; path='C:\Windows\Minidump'; cat='Système' },
-    @{ name='Logs CBS'; path='C:\Windows\Logs\CBS'; cat='Logs' },
-    @{ name='Windows Error Reports'; path="$env:LOCALAPPDATA\Microsoft\Windows\WER\ReportArchive"; cat='Logs' },
-    @{ name='Corbeille'; path=''; cat='Corbeille' },
-    @{ name='Chrome Cache'; path="$env:LOCALAPPDATA\Google\Chrome\User Data\Default\Cache"; cat='Navigateurs' },
-    @{ name='Edge Cache'; path="$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\Cache"; cat='Navigateurs' },
-    @{ name='Firefox Cache'; path="$env:APPDATA\Mozilla\Firefox\Profiles"; cat='Navigateurs' },
-    @{ name='Windows Update Cache'; path='C:\Windows\SoftwareDistribution\Download'; cat='Windows Update' },
-    @{ name='Thumbnails DB'; path="$env:LOCALAPPDATA\Microsoft\Windows\Explorer"; cat='Cache système' }
-)
-
-@($items | ForEach-Object {
-    $p = $_.path
-    $sz = 0.0; $cnt = 0
-    if ($p -and (Test-Path $p)) {
-        try {
-            $files = @(Get-ChildItem $p -Recurse -File -EA SilentlyContinue)
-            $cnt = $files.Count
-            $bytes = ($files | Measure-Object -Property Length -Sum -EA SilentlyContinue).Sum
-            $sz = if($bytes){[math]::Round($bytes/1MB,2)}else{0}
-        } catch {}
-    } elseif ($_.cat -eq 'Corbeille') {
-        try {
-            $shell = New-Object -ComObject Shell.Application
-            $rb = $shell.Namespace(0xA)
-            $cnt = @($rb.Items()).Count
-            $sz = 0.1 * $cnt
-        } catch {}
-    }
-    @{ name=$_.name; path=$p; mb=$sz; count=$cnt; cat=$_.cat }
-}) | ConvertTo-Json -Compress
-"#;
-    if let Some(v) = ps_run(ps) {
-        let arr = match v.as_array() {
-            Some(a) => a.clone(),
-            None => if v.is_object() { vec![v] } else { vec![] }
-        };
-        return arr.iter().map(|r| CleanTarget {
-            name: r["name"].as_str().unwrap_or("").to_string(),
-            path: r["path"].as_str().unwrap_or("").to_string(),
-            size_mb: r["mb"].as_f64().unwrap_or(0.0),
-            file_count: r["count"].as_u64().unwrap_or(0) as u32,
-            category: r["cat"].as_str().unwrap_or("").to_string(),
-        }).collect();
-    }
-    vec![]
+    TARGETS.iter().map(|(name, cat)| measure_target(name, cat)).collect()
 }
 
 /// Version streaming : émet un événement `cleaner:progress` par cible.
@@ -116,77 +176,20 @@ $items = @(
 pub async fn scan_clean_targets_stream(app: tauri::AppHandle) {
     let app_clone = app.clone();
     tokio::task::spawn_blocking(move || {
-        let targets: &[(&str, &str, &str)] = &[
-            ("%TEMP%",               "",                                                                   "Temp"),
-            ("Windows\\Temp",        "C:\\Windows\\Temp",                                                  "Temp"),
-            ("Prefetch",             "C:\\Windows\\Prefetch",                                              "Système"),
-            ("Dumps mémoire",        "C:\\Windows\\Minidump",                                             "Système"),
-            ("Logs CBS",             "C:\\Windows\\Logs\\CBS",                                             "Logs"),
-            ("Windows Error Reports","",                                                                   "Logs"),
-            ("Corbeille",            "",                                                                    "Corbeille"),
-            ("Chrome Cache",         "",                                                                   "Navigateurs"),
-            ("Edge Cache",           "",                                                                   "Navigateurs"),
-            ("Firefox Cache",        "",                                                                   "Navigateurs"),
-            ("Windows Update Cache", "C:\\Windows\\SoftwareDistribution\\Download",                       "Windows Update"),
-            ("Thumbnails DB",        "",                                                                   "Cache système"),
-        ];
-        let total = targets.len() as u8;
-        for (idx, (name, path, cat)) in targets.iter().enumerate() {
-            let ps_resolve = format!(r#"
-$name='{name}';$path='{path}';$cat='{cat}';$glob=$null;$rec=$true
-if($name -eq '%TEMP%'){{$path=$env:TEMP}}
-elseif($name -eq 'Windows Error Reports'){{$path="$env:LOCALAPPDATA\Microsoft\Windows\WER\ReportArchive"}}
-elseif($name -eq 'Chrome Cache'){{$path="$env:LOCALAPPDATA\Google\Chrome\User Data\Default\Cache"}}
-elseif($name -eq 'Edge Cache'){{$path="$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\Cache"}}
-elseif($name -eq 'Firefox Cache'){{$path="$env:LOCALAPPDATA\Mozilla\Firefox\Profiles";$glob="$path\*\cache2"}}
-elseif($name -eq 'Thumbnails DB'){{$path="$env:LOCALAPPDATA\Microsoft\Windows\Explorer";$glob="$path\*cache_*.db";$rec=$false}}
-elseif($name -eq 'Prefetch'){{$glob="$path\*.pf";$rec=$false}}
-if(-not $glob){{$glob=$path}}
-$sz=0.0;$cnt=0
-if($name -eq 'Corbeille'){{
-    try{{
-        $items=@((New-Object -ComObject Shell.Application).Namespace(0xA).Items());$cnt=$items.Count
-        $bytes=($items|ForEach-Object{{[double]$_.ExtendedProperty('System.Size')}}|Measure-Object -Sum).Sum
-        $sz=if($bytes){{[math]::Round($bytes/1MB,2)}}else{{0}}
-    }}catch{{}}
-}}elseif($glob -and (Test-Path $glob)){{
-    $files=@(Get-ChildItem $glob -Recurse:$rec -File -EA SilentlyContinue)
-    $cnt=$files.Count
-    $bytes=($files|Measure-Object -Property Length -Sum -EA SilentlyContinue).Sum
-    $sz=if($bytes){{[math]::Round($bytes/1MB,2)}}else{{0}}
-}}
-@{{name=$name;path=[string]$path;mb=$sz;count=$cnt;cat=$cat}}|ConvertTo-Json -Compress
-"#, name=name, path=path, cat=cat);
-
-            // Timeout par cible : un parcours figé ne bloque plus tout le scan.
-            let result = ps_run_timeout(&ps_resolve, 180);
-
-            let item = result.as_ref().map(|v| CleanTarget {
-                name:       v["name"].as_str().unwrap_or(name).to_string(),
-                path:       v["path"].as_str().unwrap_or("").to_string(),
-                size_mb:    v["mb"].as_f64().unwrap_or(0.0),
-                file_count: v["count"].as_u64().unwrap_or(0) as u32,
-                category:   v["cat"].as_str().unwrap_or(cat).to_string(),
-            }).or_else(|| Some(CleanTarget {
-                name: name.to_string(),
-                path: path.to_string(),
-                size_mb: 0.0,
-                file_count: 0,
-                category: cat.to_string(),
-            }));
-
+        let total = TARGETS.len() as u8;
+        for (idx, (name, cat)) in TARGETS.iter().enumerate() {
+            let item = measure_target(name, cat);
             let _ = app_clone.emit("cleaner:progress", CleanerProgress {
                 scanned: idx as u8 + 1,
                 total,
-                item,
+                item: Some(item),
                 done: idx as u8 + 1 == total,
             });
         }
     }).await.ok();
 }
 
-// Anti-freeze : nettoyage (fichiers/registre) est bloquant — jamais inline
-// sur le thread de commande.
+/// Clean a specific target by name
 #[tauri::command]
 pub async fn clean_target(target_name: String) -> CleanResult {
     tokio::task::spawn_blocking(move || clean_target_blocking(target_name))
@@ -194,59 +197,58 @@ pub async fn clean_target(target_name: String) -> CleanResult {
         .unwrap_or_default()
 }
 
-fn clean_target_blocking(target_name: String) -> CleanResult {
-    // ok= reflétait un $true codé en dur : Remove-Item -EA SilentlyContinue avalait
-    // toute erreur (fichier verrouillé, permissions) sans jamais faire échouer le
-    // rapport. Désormais chaque suppression est comptée en succès/échec réel
-    // ($errs) et ok = (aucune erreur), freed/count ne comptent que ce qui a
-    // réellement été supprimé.
-    // Fichiers à supprimer par cible ; DELETE_FILES_PS fait le reste.
-    let files_ps: Option<&str> = match target_name.as_str() {
-        // Affichées et cochées par défaut (catégorie « Logs ») mais absentes du
-        // match d'origine : chaque nettoyage par défaut finissait en « Nettoyage
-        // partiel — 2 cible(s) en échec » (Cible inconnue).
-        // CBS.log est tenu ouvert par TrustedInstaller : on ne vise que les
-        // archives (CbsPersist_*), sinon le verrou compterait comme un échec.
-        "Logs CBS"              => Some("$files=@(Get-ChildItem 'C:\\Windows\\Logs\\CBS' -File -EA SilentlyContinue|Where-Object{$_.Name -ne 'CBS.log'})"),
-        "Windows Error Reports" => Some("$files=@(Get-ChildItem \"$env:LOCALAPPDATA\\Microsoft\\Windows\\WER\\ReportArchive\" -Recurse -File -EA SilentlyContinue)"),
-        // Uniquement les dossiers cache2 du profil LOCAL (jamais le profil
-        // Roaming : favoris, mots de passe, historique).
-        "Firefox Cache"         => Some("$files=@(Get-ChildItem \"$env:LOCALAPPDATA\\Mozilla\\Firefox\\Profiles\\*\\cache2\" -Recurse -File -EA SilentlyContinue)"),
-        _ => None,
-    };
-    if let Some(f) = files_ps {
-        let ps = format!("{f};{DELETE_FILES_PS}");
-        return clean_result_from_ps(target_name, &ps);
+/// Script de nettoyage d'une cible, `None` si elle est inconnue.
+fn clean_script(target_name: &str) -> Option<String> {
+    if target_name == "Corbeille" {
+        return Some(format!("$note='';$errs=0;$items=@((New-Object -ComObject Shell.Application).Namespace(0xA).Items());$c=$items.Count;$bytes=($items|ForEach-Object{{[double]$_.ExtendedProperty('System.Size')}}|Measure-Object -Sum).Sum;$b=if($bytes){{$bytes}}else{{0}};if($c -gt 0){{try{{Clear-RecycleBin -Force -EA Stop}}catch{{$errs=1;$b=0;$c=0;$note=$_.Exception.Message}}}};{RESULT_PS}"));
     }
-    let ps = match target_name.as_str() {
-        "%TEMP%"               => "$b=0;$c=0;$errs=0;@(Get-ChildItem $env:TEMP -Recurse -File -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}};@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress".to_string(),
-        "Windows\\Temp"        => "$b=0;$c=0;$errs=0;@(Get-ChildItem 'C:\\Windows\\Temp' -Recurse -File -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}};@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress".to_string(),
-        "Prefetch"             => "$b=0;$c=0;$errs=0;@(Get-ChildItem 'C:\\Windows\\Prefetch\\*.pf' -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}};@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress".to_string(),
-        "Dumps mémoire"        => "$b=0;$c=0;$errs=0;@(Get-ChildItem 'C:\\Windows\\Minidump\\*.dmp' -EA SilentlyContinue)+@(Get-Item 'C:\\Windows\\MEMORY.DMP' -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}};@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress".to_string(),
-        // Taille mesurée AVANT vidage (le rapport affichait toujours « 0 Ko
-        // libérés ») ; Corbeille déjà vide = succès (Clear-RecycleBin lève
-        // une erreur sur une corbeille vide en PowerShell 5.1).
-        "Corbeille"            => "$items=@((New-Object -ComObject Shell.Application).Namespace(0xA).Items());$n=$items.Count;$b=($items|ForEach-Object{[double]$_.ExtendedProperty('System.Size')}|Measure-Object -Sum).Sum;if($n -eq 0){@{freed=0;count=0;ok=$true}|ConvertTo-Json -Compress}else{try{Clear-RecycleBin -Force -EA Stop;@{freed=[math]::Round($b/1MB,2);count=$n;ok=$true}|ConvertTo-Json -Compress}catch{@{freed=0;count=0;ok=$false}|ConvertTo-Json -Compress}}".to_string(),
-        "Chrome Cache"         => "$p=\"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Cache\";$b=0;$c=0;$errs=0;if(Test-Path $p){@(Get-ChildItem $p -Recurse -File -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}}};@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress".to_string(),
-        "Edge Cache"           => "$p=\"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Cache\";$b=0;$c=0;$errs=0;if(Test-Path $p){@(Get-ChildItem $p -Recurse -File -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}}};@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress".to_string(),
-        "Windows Update Cache" => "net stop wuauserv /y 2>&1|Out-Null;net stop bits /y 2>&1|Out-Null;Start-Sleep -Seconds 2;$b=0;$c=0;$errs=0;@(Get-ChildItem 'C:\\Windows\\SoftwareDistribution\\Download' -Recurse -File -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}};net start bits 2>&1|Out-Null;net start wuauserv 2>&1|Out-Null;@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress".to_string(),
-        "Thumbnails DB"        => "$b=0;$c=0;$errs=0;try{Stop-Process -Name explorer -Force -EA SilentlyContinue;Start-Sleep -Milliseconds 500;$p=\"$env:LOCALAPPDATA\\Microsoft\\Windows\\Explorer\";@(Get-ChildItem $p -Filter 'thumbcache_*.db' -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}};@(Get-ChildItem $p -Filter 'iconcache_*.db' -EA SilentlyContinue)|ForEach-Object{try{Remove-Item $_.FullName -Force -EA Stop;$b+=$_.Length;$c++}catch{$errs++}}}finally{if(-not(Get-Process explorer -EA SilentlyContinue)){Start-Process explorer}};@{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}|ConvertTo-Json -Compress".to_string(),
-        _ => return CleanResult { target: target_name, success: false, message: "Cible inconnue".to_string(), ..Default::default() },
-    };
-    clean_result_from_ps(target_name, &ps)
+    let files = target_files_ps(target_name)?;
+    Some(match target_name {
+        "%TEMP%" | "Windows\\Temp" => format!(
+            "{SAFE_FILES_PS}\n$note='Fichiers de moins de {TEMP_MIN_AGE_HOURS} h conservés (installations en cours).';{files};{DELETE_FILES_PS}{RESULT_PS}"
+        ),
+        // Les services sont relancés quoi qu'il arrive, et leur état réel est
+        // vérifié : un service resté arrêté laisserait Windows Update en panne.
+        "Windows Update Cache" => format!(
+            "{SAFE_FILES_PS}\n$note='';$b=0;$c=0;$errs=0;Stop-Service wuauserv -Force -EA SilentlyContinue;Stop-Service bits -Force -EA SilentlyContinue;Start-Sleep -Seconds 2;try{{{files};{DELETE_FILES_PS}}}finally{{Start-Service bits -EA SilentlyContinue;Start-Service wuauserv -EA SilentlyContinue}};$down=@('wuauserv','bits'|Where-Object{{(Get-Service $_ -EA SilentlyContinue).StartType -ne 'Disabled' -and (Get-Service $_ -EA SilentlyContinue).Status -ne 'Running'}});if($down.Count -gt 0){{$note='ATTENTION : service(s) non relancé(s) : '+($down -join ', ')+'. Redémarrez le PC.';$errs++}};{RESULT_PS}"
+        ),
+        // L'Explorateur verrouille ces fichiers : il est arrêté puis TOUJOURS relancé.
+        "Thumbnails DB" => format!(
+            "{SAFE_FILES_PS}\n$note='';$b=0;$c=0;$errs=0;try{{Stop-Process -Name explorer -Force -EA SilentlyContinue;Start-Sleep -Milliseconds 500;{files};{DELETE_FILES_PS}}}finally{{if(-not(Get-Process explorer -EA SilentlyContinue)){{Start-Process explorer}}}};{RESULT_PS}"
+        ),
+        _ => format!("{SAFE_FILES_PS}\n$note='';{files};{DELETE_FILES_PS}{RESULT_PS}"),
+    })
+}
+
+fn clean_target_blocking(target_name: String) -> CleanResult {
+    match clean_script(&target_name) {
+        Some(ps) => clean_result_from_ps(target_name, &ps),
+        None => CleanResult { target: target_name, success: false, message: "Cible inconnue".to_string(), ..Default::default() },
+    }
 }
 
 /// Lance le script de nettoyage (timeout 10 min : le cache Windows Update peut
 /// peser plusieurs Go) et convertit son JSON en CleanResult.
 fn clean_result_from_ps(target_name: String, ps: &str) -> CleanResult {
     match ps_run_timeout(ps, 600) {
-        Some(v) => CleanResult {
-            target: target_name,
-            freed_mb: v["freed"].as_f64().unwrap_or(0.0),
-            files_deleted: v["count"].as_u64().unwrap_or(0) as u32,
-            success: v["ok"].as_bool().unwrap_or(false),
-            message: String::new(),
-        },
+        Some(v) => {
+            let errs = v["errs"].as_u64().unwrap_or(0);
+            let note = v["note"].as_str().unwrap_or("").trim().to_string();
+            let mut parts = Vec::new();
+            if errs > 0 && !note.starts_with("ATTENTION") {
+                parts.push(format!("{errs} fichier(s) en cours d'utilisation, non supprimé(s)"));
+            }
+            if !note.is_empty() {
+                parts.push(note);
+            }
+            CleanResult {
+                target: target_name,
+                freed_mb: v["freed"].as_f64().unwrap_or(0.0),
+                files_deleted: v["count"].as_u64().unwrap_or(0) as u32,
+                success: v["ok"].as_bool().unwrap_or(false),
+                message: parts.join(" · "),
+            }
+        }
         None => CleanResult { target: target_name, success: false, message: "Erreur ou délai dépassé".to_string(), ..Default::default() },
     }
 }
@@ -261,12 +263,9 @@ pub async fn quarantine_target(target_name: String) -> CleanResult {
 }
 
 fn quarantine_target_blocking(target_name: String) -> CleanResult {
-    let src_ps = match target_name.as_str() {
-        "%TEMP%"        => "$env:TEMP".to_string(),
-        "Windows\\Temp" => "'C:\\Windows\\Temp'".to_string(),
-        "Prefetch"      => "'C:\\Windows\\Prefetch'".to_string(),
-        "Chrome Cache"  => "\"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Cache\"".to_string(),
-        "Edge Cache"    => "\"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Cache\"".to_string(),
+    const SUPPORTED: [&str; 5] = ["%TEMP%", "Windows\\Temp", "Prefetch", "Chrome Cache", "Edge Cache"];
+    let files_ps = match target_files_ps(&target_name) {
+        Some(f) if SUPPORTED.contains(&target_name.as_str()) => f,
         _ => return CleanResult { target: target_name, success: false, message: "Quarantaine non supportée pour cette cible".to_string(), ..Default::default() },
     };
     let safe_name = target_name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_");
@@ -277,7 +276,9 @@ fn quarantine_target_blocking(target_name: String) -> CleanResult {
     // n'était donc jamais réellement mis en quarantaine tout en étant compté
     // comme si c'était le cas.
     let ps = format!(r#"
-$src = {src}
+{safe_files}
+{files}
+$src = $path
 # Un sous-dossier par session + chemin relatif conservé : l'ancien
 # `Join-Path $qDir $_.Name` aplatissait l'arborescence et `-Force` écrasait
 # silencieusement les homonymes (deux « data_1 » de sous-dossiers différents,
@@ -288,17 +289,18 @@ New-Item -ItemType Directory -Force -Path $qDir | Out-Null
 $b=0; $c=0; $errs=0
 if (Test-Path -LiteralPath $src) {{
     $root = (Resolve-Path -LiteralPath $src).ProviderPath.TrimEnd('\')
-    @(Get-ChildItem -LiteralPath $root -Recurse -File -EA SilentlyContinue) | ForEach-Object {{
+    @($files | Where-Object {{ $_ }}) | ForEach-Object {{
         $rel = $_.FullName.Substring($root.Length).TrimStart('\')
         $dst = Join-Path $qDir $rel
         try {{
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) -EA Stop | Out-Null
-            Move-Item -LiteralPath $_.FullName -Destination $dst -EA Stop; $b += $_.Length; $c++
+            $len = $_.Length
+            Move-Item -LiteralPath $_.FullName -Destination $dst -EA Stop; $b += $len; $c++
         }} catch {{ $errs++ }}
     }}
 }}
 @{{freed=[math]::Round($b/1MB,2);count=$c;ok=($errs -eq 0)}} | ConvertTo-Json -Compress
-"#, src = src_ps, name = safe_name);
+"#, safe_files = SAFE_FILES_PS, files = files_ps, name = safe_name);
     if let Some(v) = ps_run(&ps) {
         let ok = v["ok"].as_bool().unwrap_or(false);
         return CleanResult {
@@ -443,6 +445,25 @@ fn get_large_files_sync(folder: String, min_size_mb: f64) -> Vec<serde_json::Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_target_has_a_script_and_none_follows_junctions() {
+        for (name, _) in TARGETS {
+            let ps = clean_script(name).unwrap_or_else(|| panic!("pas de script pour {name}"));
+            assert!(!ps.contains("-Recurse"), "{name} : parcours récursif de PowerShell (suit les jonctions)");
+            if *name != "Corbeille" {
+                assert!(ps.contains("Get-SafeFiles") && ps.contains("-LiteralPath"), "{name}");
+                assert!(!ps.contains("C:\\Windows"), "{name} : chemin Windows en dur");
+            }
+        }
+        assert!(clean_script("Autre").is_none());
+        // Écrit les scripts pour le contrôle de syntaxe hors Windows.
+        if let Ok(dir) = std::env::var("NITRITE_DUMP_PS") {
+            for (i, (name, _)) in TARGETS.iter().enumerate() {
+                let _ = std::fs::write(format!("{dir}/clean_{i}.ps1"), clean_script(name).unwrap());
+            }
+        }
+    }
 
     #[test]
     fn clean_target_unknown_returns_failure() {

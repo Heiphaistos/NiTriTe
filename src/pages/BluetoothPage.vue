@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@/utils/invoke";
@@ -127,12 +128,7 @@ onMounted(load);
 
 <template>
   <div class="bt-page">
-    <div class="page-header">
-      <div class="header-icon"><Bluetooth :size="22" /></div>
-      <div>
-        <h1>Bluetooth</h1>
-        <p class="subtitle">Adaptateurs et appareils Bluetooth</p>
-      </div>
+    <PageHeader subtitle="Adaptateurs et appareils Bluetooth">
       <div class="header-actions">
         <NButton variant="ghost" size="sm" @click="openBtSettings">
           <Settings :size="13" /> Paramètres BT
@@ -141,7 +137,7 @@ onMounted(load);
           <RefreshCw :size="13" /> Actualiser
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <div v-if="loading">
       <NSkeleton v-for="i in 3" :key="i" height="56px" style="margin-bottom:8px" />
@@ -251,8 +247,6 @@ onMounted(load);
 
 <style scoped>
 .bt-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--accent-muted); display: flex; align-items: center; justify-content: center; color: var(--accent-primary); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .header-actions { margin-left: auto; display: flex; gap: 6px; }

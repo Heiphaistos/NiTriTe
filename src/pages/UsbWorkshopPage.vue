@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 // Port de TokaISO 7.9 (MIT, Cédrick Roy) : Atelier USB (index.html, usb_workshop.js, usb_workshop.css).
 import { computed, onMounted, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -57,10 +58,7 @@ onMounted(() => { handle(() => ws.refreshDevices()); });
 
 <template>
   <div class="usbws">
-    <div class="page-header">
-      <h1><Usb :size="22" /> Atelier USB</h1>
-      <p class="page-subtitle">Ventoy, Rufus, balenaEtcher : préparer, vérifier et personnaliser une clé de démarrage</p>
-    </div>
+    <PageHeader subtitle="Ventoy, Rufus, balenaEtcher : préparer, vérifier et personnaliser une clé de démarrage" />
 
     <div class="usbws-selection">
       <NCard>
@@ -115,7 +113,6 @@ onMounted(() => { handle(() => ws.refreshDevices()); });
 </template>
 
 <style scoped>
-.page-header h1 { font-size: 24px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .page-subtitle { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 .usbws-selection { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 .usbws-selection h3 { font-size: 15px; margin: 0 0 8px; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DiagnosticPage" });
 import { ref, watch, onMounted, defineAsyncComponent } from "vue";
 import { invoke } from "@/utils/invoke";
@@ -49,6 +50,7 @@ const DiagTabPerf         = defineAsyncComponent(() => import("@/components/diag
 const DiagTabNetTools     = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabNetTools.vue"));
 const DiagTabRepair       = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabRepair.vue"));
 const DiagTabBenchmark    = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabBenchmark.vue"));
+const HardwareTestsPanel  = defineAsyncComponent(() => import("@/components/diagnostic/HardwareTestsPanel.vue"));
 const DiagTabCleaner      = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabCleaner.vue"));
 const DiagTabBsod         = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabBsod.vue"));
 const DiagTabHosts        = defineAsyncComponent(() => import("@/components/diagnostic/DiagTabHosts.vue"));
@@ -301,11 +303,7 @@ watch(activeTab, (tab) => {
 <template>
   <div class="page-content">
     <!-- Header -->
-    <div class="diag-page-header">
-      <div class="diag-page-title">
-        <h2>Diagnostic Système</h2>
-        <span class="diag-page-subtitle">{{ TABS.length }} analyses disponibles</span>
-      </div>
+    <PageHeader class="diag-page-header" :subtitle="`${TABS.length} analyses disponibles`">
       <div class="diag-exports">
         <NButton variant="ghost" size="sm" @click="openExportModal(null)"><FileDown :size="13" />Exporter</NButton>
         <NButton variant="ghost" size="sm" @click="openExportFolder"><FolderOpen :size="13" />Exports</NButton>
@@ -313,7 +311,7 @@ watch(activeTab, (tab) => {
           <ScanLine :size="13" />Scan PC
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Layout principal -->
     <div class="diag-layout" :data-nav="layoutStore.state.groupNavStyle">
@@ -422,6 +420,7 @@ watch(activeTab, (tab) => {
             <DiagTabNetTools     v-else-if="activeTab === 'outils-reseau'" />
             <DiagTabRepair       v-else-if="activeTab === 'reparation'" />
             <DiagTabBenchmark    v-else-if="activeTab === 'benchmark'" />
+            <HardwareTestsPanel  v-else-if="activeTab === 'tests-materiel'" />
             <DiagTabCleaner      v-else-if="activeTab === 'nettoyeur'" />
             <DiagTabBsod         v-else-if="activeTab === 'bsod'" />
             <DiagTabHosts        v-else-if="activeTab === 'hosts'" />

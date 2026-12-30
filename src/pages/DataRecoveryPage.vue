@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DataRecoveryPage" });
 import { ref, computed, onMounted } from "vue";
 import { invoke, invokeRaw, isTauriContext } from "@/utils/invoke";
@@ -12,11 +15,12 @@ import RecoveryShadowCompare from "@/components/recovery/RecoveryShadowCompare.v
 import DiskImagerTab from "@/components/recovery/DiskImagerTab.vue";
 import RecoveryTabMft from "@/components/recovery/RecoveryTabMft.vue";
 import RecoveryTabBackup from "@/components/recovery/RecoveryTabBackup.vue";
+import UndeletePanel from "@/components/recovery/UndeletePanel.vue";
 import {
   Database, RefreshCw, RotateCcw, Clock, Trash2,
   FileText, CheckCircle, Folder, Search,
   Save, CheckSquare, Square, FolderOpen, HardDrive, GitCompare, Filter,
-  Shield, Lightbulb, Plus,
+  Lightbulb, Plus,
 } from "lucide-vue-next";
 
 const notify = useNotificationStore();
@@ -70,10 +74,18 @@ interface RecoveredFile {
   name: string; path: string; size_bytes: number; deleted_date: string; source: string; is_dir: boolean;
 }
 interface RestoreResult { success: boolean; message: string; restored_path: string; }
-interface BatchRestoreResult { success: boolean; restored_count: number; failed_count: number; message: string; }
+interface BatchRestoreResult {
+  success: boolean; restored_count: number; failed_count: number; message: string;
+  cancelled: boolean; bytes_copied: number; bytes_unreadable: number; details: string[];
+}
 
-type Tab = "shadow" | "recycle" | "mft" | "backup" | "disk" | "image" | "rapport";
-const activeTab = ref<Tab>("shadow");
+type Tab = "shadow" | "recycle" | "undelete" | "mft" | "backup" | "disk" | "image" | "rapport";
+const TABS: Tab[] = ["shadow", "recycle", "undelete", "mft", "backup", "disk", "image", "rapport"];
+// Lien direct depuis la recherche (?tab=…) ; sinon on ouvre sur les fichiers supprimés.
+const activeTab = usePageTab<Tab>(TABS, "undelete", (t) => {
+  if (t === "shadow") loadShadows();
+  else if (t === "recycle") loadRecycleBin();
+});
 
 // ── Image disque / Deep scan / Rapport ────────────────────────────────────────
 interface DeepMftFile { name: string; path: string; size_bytes: number; modified: string; extension: string; is_deleted: boolean; source: string; }
@@ -94,7 +106,15 @@ async function makeReport() {
   if (deepFiles.value.length === 0) { notify.warning("Aucun fichier", "Lancez d'abord un scan."); return; }
   generatingReport.value = true;
   try {
-    const outPath = `C:\\NiTriTe\\rapport_recovery_${Date.now()}.html`;
+    // L'emplacement est choisi par l'utilisateur : plus de C:\\NiTriTe imposé
+    // (le disque C: peut être justement celui qu'on évite d'écrire).
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const outPath = await save({
+      title: "Enregistrer le rapport de récupération",
+      defaultPath: `rapport_recuperation_${new Date().toISOString().slice(0, 10)}.html`,
+      filters: [{ name: "HTML", extensions: ["html"] }],
+    });
+    if (!outPath) { generatingReport.value = false; return; }
     const path = await invoke<string>("generate_recovery_report_cmd", {
       title: "Rapport de Récupération Nitrite",
       filesJson: JSON.stringify(deepFiles.value),
@@ -285,9 +305,12 @@ async function batchRestore() {
       files: Array.from(selectedFiles.value),
       targetFolder: restoreTarget.value,
     });
-    if (result.success) notify.success(`${result.restored_count} fichier(s) restauré(s)`, result.message);
-    else notify.error(`Échec (${result.failed_count} erreur(s))`, result.message);
-    selectedFiles.value = new Set();
+    if (result.cancelled) notify.warning("Restauration arrêtée", result.message);
+    else if (result.success && result.failed_count === 0) notify.success(`${result.restored_count} fichier(s) restauré(s)`, result.message);
+    else if (result.success) notify.warning(`Restauration partielle (${result.failed_count} échec(s))`, [result.message, ...result.details.slice(0, 3)].join(" — "));
+    else notify.error("Restauration impossible", [result.message, ...result.details.slice(0, 3)].join(" — "));
+    // La sélection n'est vidée que si tout est restauré : sinon on peut relancer.
+    if (result.success && result.failed_count === 0) selectedFiles.value = new Set();
   } catch (e: unknown) {
     notify.error("Erreur restauration", String(e));
   }
@@ -365,50 +388,46 @@ onMounted(async () => {
 <template>
   <div class="recovery-page">
 
-    <!-- Header Premium -->
-    <div class="recovery-hero">
-      <div class="hero-icon-wrap">
-        <div class="hero-icon"><Database :size="26" /></div>
-      </div>
-      <div class="hero-text">
-        <h1 class="hero-title">Récupération de Données</h1>
-        <p class="hero-desc">Restaurez vos fichiers depuis les Shadow Copies, la Corbeille, le journal NTFS ou un disque</p>
-      </div>
-    </div>
+    <PageHeader subtitle="Fichiers supprimés, versions précédentes, disque abîmé, sauvegarde des profils" />
 
     <!-- Carte "Comment ça marche" -->
     <div class="how-card">
-      <div class="how-title"><Lightbulb :size="14" /> Comment ça marche — 5 méthodes de récupération</div>
+      <div class="how-title"><Lightbulb :size="14" /> Par où commencer</div>
       <div class="how-grid">
-        <div class="how-item"><span class="how-num">1</span><div><strong>Shadow Copy</strong> — Points de restauration VSS de Windows (le plus fiable)</div></div>
-        <div class="how-item"><span class="how-num">2</span><div><strong>Corbeille</strong> — Fichiers récemment supprimés mais non vidés</div></div>
-        <div class="how-item"><span class="how-num">3</span><div><strong>Journal NTFS</strong> — USN Journal : suppressions récentes sur volumes NTFS</div></div>
-        <div class="how-item"><span class="how-num">4</span><div><strong>Sauvegarde Profil</strong> — Copie via Robocopy de vos dossiers utilisateur</div></div>
-        <div class="how-item"><span class="how-num">5</span><div><strong>Récupération Disque</strong> — Scan bas niveau via outils tiers (Recuva/TestDisk)</div></div>
+        <div class="how-item"><span class="how-num">1</span><div><strong>Fichier effacé par erreur</strong> — « Corbeille » d'abord, sinon « Fichiers supprimés » (lecture directe du disque)</div></div>
+        <div class="how-item"><span class="how-num">2</span><div><strong>Fichier écrasé ou modifié</strong> — « Versions précédentes » (points de restauration de Windows)</div></div>
+        <div class="how-item"><span class="how-num">3</span><div><strong>Disque qui se lit mal</strong> — « Disque abîmé » : copier les fichiers, ou faire une image complète avant qu'il ne lâche</div></div>
+        <div class="how-item"><span class="how-num">4</span><div><strong>Avant une réinstallation</strong> — « Sauvegarde Profil » : dossiers personnels de chaque compte</div></div>
+        <div class="how-item"><span class="how-num">5</span><div><strong>Règle d'or</strong> — ne rien écrire sur le disque à récupérer : toujours enregistrer sur un autre disque</div></div>
       </div>
     </div>
 
     <!-- Onglets améliorés -->
     <div class="tabs">
-      <button class="tab-btn" :class="{ active: activeTab === 'shadow' }" @click="activeTab = 'shadow'; loadShadows()">
-        <Clock :size="14" /> Points de Restauration
-        <span v-if="shadows.length > 0" class="tab-badge">{{ shadows.length }}</span>
+      <button class="tab-btn" :class="{ active: activeTab === 'undelete' }" title="Fichiers effacés définitivement (corbeille vidée, Maj+Suppr)" @click="activeTab = 'undelete'">
+        <Search :size="14" /> Fichiers supprimés
       </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'recycle' }" @click="activeTab = 'recycle'; loadRecycleBin()">
+      <button class="tab-btn" :class="{ active: activeTab === 'recycle' }" title="Fichiers encore dans la corbeille" @click="activeTab = 'recycle'; loadRecycleBin()">
         <Trash2 :size="14" /> Corbeille
         <span v-if="recycleFiles.length > 0" class="tab-badge tab-badge-warn">{{ recycleFiles.length }}</span>
       </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'mft' }" @click="activeTab = 'mft'">
-        <Search :size="14" /> Journal NTFS
+      <button class="tab-btn" :class="{ active: activeTab === 'shadow' }" title="Retrouver une version antérieure d'un fichier ou d'un dossier" @click="activeTab = 'shadow'; loadShadows()">
+        <Clock :size="14" /> Versions précédentes
+        <span v-if="shadows.length > 0" class="tab-badge">{{ shadows.length }}</span>
       </button>
+      <button class="tab-btn" :class="{ active: activeTab === 'mft' }" title="Historique des suppressions tenu par Windows" @click="activeTab = 'mft'">
+        <FileText :size="14" /> Journal des suppressions
+      </button>
+      <span class="tab-sep" aria-hidden="true"></span>
+      <button class="tab-btn" :class="{ active: activeTab === 'disk' }" title="Copier les fichiers d'un disque qui se lit mal" @click="activeTab = 'disk'">
+        <HardDrive :size="14" /> Disque abîmé : fichiers
+      </button>
+      <button class="tab-btn" :class="{ active: activeTab === 'image' }" title="Image complète d'un disque en fin de vie, avec reprise" @click="activeTab = 'image'">
+        <Database :size="14" /> Disque abîmé : image
+      </button>
+      <span class="tab-sep" aria-hidden="true"></span>
       <button class="tab-btn" :class="{ active: activeTab === 'backup' }" @click="activeTab = 'backup'">
         <Save :size="14" /> Sauvegarde Profil
-      </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'disk' }" @click="activeTab = 'disk'">
-        <HardDrive :size="14" /> Récupération Disque
-      </button>
-      <button class="tab-btn" :class="{ active: activeTab === 'image' }" @click="activeTab = 'image'">
-        <Database :size="14" /> Image Disque
       </button>
       <button class="tab-btn" :class="{ active: activeTab === 'rapport' }" @click="activeTab = 'rapport'">
         <FileText :size="14" /> Rapport
@@ -635,10 +654,7 @@ onMounted(async () => {
         <p class="hint">Aucun fichier supprimé récemment à restaurer</p>
       </div>
       <div v-else>
-        <div class="recycle-info-banner">
-          <Shield :size="13" />
-          <span>{{ recycleFiles.length }} fichier(s) supprimé(s) récupérables. Cliquez "Restaurer" pour les remettre à leur emplacement d'origine.</span>
-        </div>
+        <NNotice tone="success">{{ recycleFiles.length }} fichier(s) supprimé(s) récupérables. Cliquez « Restaurer » pour les remettre à leur emplacement d'origine.</NNotice>
         <div class="files-table files-table-simple">
           <div class="file-row-simple header-row">
             <span>Nom</span><span>Taille</span><span>Supprimé le</span><span></span>
@@ -656,6 +672,10 @@ onMounted(async () => {
     </div>
 
     <!-- ══ JOURNAL MFT ══ -->
+    <div v-if="activeTab === 'undelete'" class="tab-content">
+      <UndeletePanel :drives="ntfsDrives" />
+    </div>
+
     <div v-if="activeTab === 'mft'" class="tab-content">
       <RecoveryTabMft />
     </div>

@@ -78,8 +78,8 @@ describe("store mission", () => {
     expect(r).toContain("Client / poste : Poste compta");
     expect(r).toContain("1. [fait] Sauvegarde");
     expect(r).toContain("Note : 48 Go copiés");
-    expect(r).toContain("2. [passé] Hash Checker");
-    expect(r).toContain("3. [à faire] Clonage Système");
+    expect(r).toContain("2. [passé] Vérificateur de hash");
+    expect(r).toContain("3. [à faire] Clonage de disque");
     expect(r).toContain("1 étape(s) faite(s) sur 3.");
   });
 });

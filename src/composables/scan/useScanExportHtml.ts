@@ -1,5 +1,7 @@
 import { invoke, invokeRaw, useNotificationStore, fullRegPath, type Solution } from "./scanExportHelpers";
 import type { ScanResult, BatteryDetailed } from "@/types/diagnostic";
+import { batteryRows, healthLabel, healthLevel } from "@/utils/batteryFormat";
+import { isProtected, protectionLabel, encryptionLabel, recoveryKeys, emptyNote } from "@/utils/bitlockerFormat";
 
 export async function exportScanHtml(
   scanResult: ScanResult | null,
@@ -115,22 +117,20 @@ ${tbl(["Indicateur","Valeur"],[
   [h("Ports en écoute"),      sr.open_ports?.length ? `<code>${h(sr.open_ports.slice(0,30).join(", "))}${sr.open_ports.length>30?" …":""}</code>` : "<span class='ok'>Aucun</span>"],
 ])}
 ${batteries?.length ? sec("Batterie","🔋","s1-battery") + batteries.map(b => tbl(["Propriété","Valeur"],[
-  [h("Nom"),               h(b.name||"N/A")],
-  [h("Statut"),              h(b.status||"N/A")],
-  [h("Charge"),              badge(b.estimated_charge_remaining!=null?b.estimated_charge_remaining+"%":"N/A", b.estimated_charge_remaining>50?"success":b.estimated_charge_remaining>20?"warning":"danger")],
-  [h("Autonomie estimée"),   h(b.estimated_run_time||"N/A")],
-  [h("Capacité originale"),  h(b.design_capacity!=null?b.design_capacity+" mWh":"N/A")],
-  [h("Capacité actuelle"),   h(b.full_charge_capacity!=null?b.full_charge_capacity+" mWh":"N/A")],
-  [h("Santé batterie"),      badge(b.battery_health_percent!=null?b.battery_health_percent.toFixed(0)+"%":"N/A", b.battery_health_percent>=80?"success":b.battery_health_percent>=50?"warning":"danger")],
-  [h("Chimie"),              h(b.chemistry||"N/A")],
-  [h("Cycles"),              h(b.cycle_count!=null?String(b.cycle_count):"N/A")],
+  ...batteryRows(b).map(([label, value]) => [h(label), label === "Santé" ? badge(healthLabel(b), healthLevel(b)) : h(value)]),
 ])).join("") : ""}`;
 
-  const bitlockerRows = (sr.bitlocker_volumes||[]).map((bv)=>{
-    const prot = bv.protection_status==="On"||bv.protection_status==="1";
-    return [h(bv.drive), badge(prot?"Protégé":"Non protégé",prot?"success":"warning"),
-      bv.recovery_password?`<code style="font-size:10px">${h(bv.recovery_password)}</code>`:"<span class='muted'>—</span>"];
+  // Une ligne par clé de récupération : identifiant + clé, pour chaque volume.
+  const bitlockerRows = (sr.bitlocker_volumes||[]).flatMap((bv)=>{
+    const prot = isProtected(bv);
+    const head = [h(bv.drive), badge(protectionLabel(bv), prot?"success":"warning"), h(encryptionLabel(bv))];
+    const keys = recoveryKeys(bv);
+    if (!keys.length) return [[...head, "<span class='muted'>—</span>", "<strong style='color:#f87171'>AUCUNE clé de récupération</strong>"]];
+    return keys.map(k => [...head, `<code style="font-size:10px">${h(k.id||"inconnu")}</code>`,
+      `<code style="font-size:10px">${h(k.password)}</code>${k.valid?"":" <strong style='color:#f87171'>(non conforme, à vérifier)</strong>"}`]);
   });
+  const bitlockerNote = sr.bitlocker_error
+    ? `<p style='font-size:12px;margin:4px 0 12px;color:#f87171'><strong>${h(emptyNote(sr.bitlocker_error))}</strong></p>` : "";
   const wingetRows = (sr.winget_upgradable||[]).map((u)=>[
     h(u.name), `<code>${h(u.id)}</code>`,
     badge(u.current_version||"?","warning"),
@@ -161,7 +161,7 @@ ${tbl(["Propriété","Valeur"],[
   [h("Type activation Win."),   h(sr.activation_type||"N/A")],
   [h("Type activation Office"), h(sr.office_activation_type||"N/A")],
 ])}
-${bitlockerRows.length ? `<h3 id="s2-bitlocker" style="font-size:11px;color:#aaa;margin:8px 0 4px;text-transform:uppercase;scroll-margin-top:12px">BitLocker</h3>`+tbl(["Volume","Protection","Clé de récupération"],bitlockerRows) : "<p class='muted' style='font-size:12px;margin:4px 0 12px'>BitLocker non configuré</p>"}
+${bitlockerRows.length ? `<h3 id="s2-bitlocker" style="font-size:11px;color:#aaa;margin:8px 0 4px;text-transform:uppercase;scroll-margin-top:12px">BitLocker</h3>`+tbl(["Volume","Protection","Chiffrement","Identifiant de la clé","Clé de récupération"],bitlockerRows) + bitlockerNote : (bitlockerNote || `<p class='muted' style='font-size:12px;margin:4px 0 12px'>${h(emptyNote("", sr.bitlocker_checked))}</p>`)}
 ${sec("Intégrité Système (DISM / SFC)","🛡️","s2-integrity")}
 ${tbl(["Outil","Statut"],[
   [h("DISM"), badge(sr.dism_status||"N/A", sr.dism_status?.toLowerCase().includes("sain")?"success":"danger")],

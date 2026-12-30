@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted } from "vue";
 import { invoke } from "@/utils/invoke";
 import NCard from "@/components/ui/NCard.vue";
@@ -9,8 +11,7 @@ import NSkeleton from "@/components/ui/NSkeleton.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import {
   Globe, Plus, Trash2, Eye, EyeOff, Save,
-  RefreshCw, AlertTriangle,
-} from "lucide-vue-next";
+  RefreshCw, } from "lucide-vue-next";
 
 const notify = useNotificationStore();
 
@@ -111,21 +112,15 @@ onMounted(loadEntries);
 
 <template>
   <div class="hosts-page">
-    <div class="page-header">
-      <div>
-        <h1>Éditeur Hosts</h1>
-        <p class="subtitle">Gérez le fichier <code>C:\Windows\System32\drivers\etc\hosts</code></p>
-      </div>
+    <PageHeader>
+      <template #subtitle>Gérez le fichier <code>C:\Windows\System32\drivers\etc\hosts</code></template>
       <div class="header-actions">
         <NButton variant="ghost" size="sm" @click="backupHosts"><Save :size="13" /> Sauvegarder</NButton>
         <NButton variant="ghost" size="sm" :loading="loading" @click="loadEntries"><RefreshCw :size="13" /> Actualiser</NButton>
       </div>
-    </div>
+    </PageHeader>
 
-    <div class="info-banner">
-      <AlertTriangle :size="14" />
-      <span>Modifications nécessitent les droits administrateur. Faites une sauvegarde avant toute modification.</span>
-    </div>
+    <NNotice tone="warning">Les modifications nécessitent les droits administrateur. Faites une sauvegarde avant toute modification.</NNotice>
 
     <!-- Ajouter une entrée -->
     <NCard>
@@ -194,15 +189,8 @@ onMounted(loadEntries);
 
 <style scoped>
 .hosts-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; }
-.page-header h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
 .header-actions { display: flex; gap: 8px; }
-.info-banner {
-  display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px;
-  background: var(--warning-muted); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
-  border-radius: var(--radius-md); font-size: 12px; color: var(--warning);
-}
 .section-header { display: flex; align-items: center; gap: 8px; width: 100%; }
 .add-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .host-input {

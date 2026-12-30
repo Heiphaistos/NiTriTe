@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DriversPage" });
 import { ref, computed, onMounted } from "vue";
 import { csvCell } from "@/composables/useExportData";
@@ -18,11 +21,11 @@ import { useNotificationStore } from "@/stores/notifications";
 import {
   Cpu, RefreshCw, Download, FileSpreadsheet, FileText,
   FolderOpen, ExternalLink, CheckCircle, XCircle,
-  AlertTriangle, ToggleLeft, ToggleRight, RotateCcw, Zap, ScanSearch,
+  ToggleLeft, ToggleRight, RotateCcw, Zap, ScanSearch,
 } from "lucide-vue-next";
 
 type MainTab = "list" | "diagnostics";
-const mainTab = ref<MainTab>("list");
+const mainTab = usePageTab<MainTab>(["list", "diagnostics"], "list");
 
 const notifications = useNotificationStore();
 const loading = ref(true);
@@ -35,10 +38,10 @@ const driverCategoryTabs = [
   { id: "audio", label: "Audio" },
   { id: "usb", label: "USB" },
   { id: "wifi", label: "WiFi" },
-  { id: "reseau", label: "Reseau" },
+  { id: "reseau", label: "Réseau" },
   { id: "bluetooth", label: "Bluetooth" },
   { id: "stockage", label: "Stockage" },
-  { id: "systeme", label: "Systeme" },
+  { id: "systeme", label: "Système" },
   { id: "autre", label: "Autre" },
 ];
 
@@ -190,7 +193,7 @@ async function writeToExports(filename: string, content: string) {
 }
 
 async function exportCSV() {
-  const header = "Module,Nom,Type,Date,Etat,Provider";
+  const header = "Module,Nom,Type,Date,État,Provider";
   const rows = filteredDrivers.value.map(
     (d) => [d.module, d.displayName, d.driverType, d.linkDate, d.state, d.provider ?? ""].map(csvCell).join(",")
   );
@@ -199,7 +202,7 @@ async function exportCSV() {
 
 async function exportTxt() {
   const col = (s: string, w: number) => s.padEnd(w).slice(0, w);
-  const header = `${col("Module", 25)} ${col("Nom", 40)} ${col("Type", 15)} ${col("Date", 12)} ${col("Etat", 12)} Provider`;
+  const header = `${col("Module", 25)} ${col("Nom", 40)} ${col("Type", 15)} ${col("Date", 12)} ${col("État", 12)} Provider`;
   const sep = "-".repeat(120);
   const rows = filteredDrivers.value.map(d =>
     `${col(d.module, 25)} ${col(d.displayName, 40)} ${col(d.driverType, 15)} ${col(d.linkDate, 12)} ${col(d.state, 12)} ${d.provider ?? ""}`
@@ -235,7 +238,7 @@ function driverAgeInfo(dateStr: string): { label: string; variant: "success" | "
   const ageYears = (Date.now() - date.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
   if (ageYears < 1) return { label: "A jour", variant: "success" };
   if (ageYears < 2) return { label: "Ancien", variant: "warning" };
-  return { label: "Obsolete", variant: "danger" };
+  return { label: "Obsolète", variant: "danger" };
 }
 
 function driverKey(d: DriverEntry): string {
@@ -385,11 +388,7 @@ onMounted(() => {
 
 <template>
   <div class="drivers-page">
-    <div class="page-header">
-      <div>
-        <h1>Drivers</h1>
-        <p class="page-subtitle">Liste des pilotes systeme installes</p>
-      </div>
+    <PageHeader subtitle="Liste des pilotes système installés">
       <div class="header-actions">
         <div class="page-tabs">
           <button class="page-tab" :class="{ active: mainTab === 'list' }" @click="mainTab = 'list'"><Cpu :size="13" /> Pilotes</button>
@@ -404,10 +403,10 @@ onMounted(() => {
         </NButton>
         <NButton variant="primary" size="sm" :loading="loading" @click="loadDrivers">
           <RefreshCw :size="14" />
-          Rafraichir
+          Rafraîchir
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Onglet Diagnostics -->
     <DiagTabSysDrivers v-if="mainTab === 'diagnostics'" />
@@ -416,29 +415,26 @@ onMounted(() => {
     <template v-if="mainTab === 'list'">
 
     <!-- Bandeau d'alerte drivers problématiques -->
-    <div v-if="!loading && problematicDrivers.length > 0" class="alert-banner">
-      <AlertTriangle :size="16" class="alert-icon" />
-      <span>
-        <strong>{{ problematicDrivers.length }} driver(s) problématique(s) détecté(s)</strong>
-        — {{ problematicDrivers.map(d => d.displayName).join(", ") }}
-      </span>
-    </div>
+    <NNotice v-if="!loading && problematicDrivers.length > 0" tone="danger" top>
+      <strong>{{ problematicDrivers.length }} pilote(s) problématique(s) détecté(s)</strong>
+      — {{ problematicDrivers.map(d => d.displayName).join(", ") }}
+    </NNotice>
 
     <!-- Recommended Drivers -->
     <NCard>
       <template #header>
         <div class="section-header">
           <Download :size="16" />
-          <span>Telechargements recommandes</span>
+          <span>Téléchargements recommandés</span>
           <NButton variant="secondary" size="sm" :loading="recommendedLoading" @click="loadRecommended" style="margin-left: auto">
             <RefreshCw :size="14" />
           </NButton>
         </div>
       </template>
-      <div v-if="recommendedLoading" class="loading-state"><NSpinner :size="24" /><p>Detection...</p></div>
+      <div v-if="recommendedLoading" class="loading-state"><NSpinner :size="24" /><p>Détection...</p></div>
       <div v-else-if="recommendedCategories.size === 0" class="empty-state">
         <Download :size="28" style="opacity:.25" />
-        <p>Aucun pilote recommande pour cette machine</p>
+        <p>Aucun pilote recommandé pour cette machine</p>
       </div>
       <div v-else class="rec-drivers">
         <div v-for="[cat, items] in recommendedCategories" :key="cat" class="rec-category">
@@ -453,9 +449,9 @@ onMounted(() => {
                 <span class="rec-name">{{ r.driver.name }}</span>
                 <span class="rec-desc">{{ r.driver.description }}</span>
               </div>
-              <NBadge v-if="r.installed" variant="success">Installe</NBadge>
+              <NBadge v-if="r.installed" variant="success">Installé</NBadge>
               <NButton v-else variant="primary" size="sm" @click="openDriverUrl(r.driver.url)">
-                <ExternalLink :size="12" /> Telecharger
+                <ExternalLink :size="12" /> Télécharger
               </NButton>
             </div>
           </div>
@@ -488,8 +484,8 @@ onMounted(() => {
                     <th>Nom / Provider</th>
                     <th>Type</th>
                     <th>Date</th>
-                    <th>Age</th>
-                    <th>Etat</th>
+                    <th>Âge</th>
+                    <th>État</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -550,7 +546,7 @@ onMounted(() => {
                     <!-- run_system_command resout meme si driverquery echoue reellement
                          (exit non-zero) : pas d'exception, pas de toast, juste une liste
                          vide — distinguer ce cas d'un simple filtre/recherche sans match. -->
-                    <td colspan="7" class="empty-row">{{ drivers.length === 0 ? 'Aucun pilote chargé — le chargement a peut-être échoué, cliquez sur "Rafraichir".' : 'Aucun pilote dans cette categorie' }}</td>
+                    <td colspan="7" class="empty-row">{{ drivers.length === 0 ? 'Aucun pilote chargé — le chargement a peut-être échoué, cliquez sur "Rafraîchir".' : 'Aucun pilote dans cette catégorie' }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -595,35 +591,14 @@ onMounted(() => {
 .page-tab:hover { color: var(--text-primary); }
 .page-tab.active { background: var(--accent-muted); color: var(--accent-primary); font-weight: 600; }
 
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-}
 
-.page-header h1 { font-size: 24px; font-weight: 700; }
 .page-subtitle { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 .header-actions { display: flex; gap: 8px; }
 
 .section-header { display: flex; align-items: center; gap: 8px; }
 
 /* Bandeau alerte drivers problématiques */
-.alert-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  color: var(--text-primary);
-}
 
-.alert-icon {
-  color: var(--danger);
-  flex-shrink: 0;
-}
 
 .loading-state {
   display: flex;

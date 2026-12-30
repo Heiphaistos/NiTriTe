@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted, onUnmounted } from "vue";
 import { useThemeEditorStore } from "@/stores/themeEditor";
 import { useLayoutStore } from "@/stores/layoutStore";
@@ -14,7 +16,7 @@ import {
 const store = useThemeEditorStore();
 const layoutStore = useLayoutStore();
 const notify = useNotificationStore();
-const activeTab = ref<"theme" | "layout">("theme");
+const activeTab = usePageTab<"theme" | "layout">(["theme", "layout"], "theme");
 const fileInput = ref<HTMLInputElement | null>(null);
 
 onMounted(() => {
@@ -85,14 +87,7 @@ function copyCurrentTheme() {
   <div class="te-page">
 
     <!-- Header -->
-    <div class="te-header">
-      <div class="te-header-left">
-        <div class="te-title-icon"><Palette :size="20" /></div>
-        <div>
-          <h1 class="te-title">Éditeur de Thème</h1>
-          <p class="te-subtitle">Personnalisez chaque couleur, rayon et effet de l'interface</p>
-        </div>
-      </div>
+    <PageHeader class="te-header" subtitle="Personnalisez chaque couleur, rayon et effet de l'interface">
       <div class="te-header-actions">
         <input v-model="store.themeName" class="te-name-input" placeholder="Nom du thème..." />
         <button class="te-action-btn" :class="{ active: store.globalPreviewActive }" @click="toggleGlobalPreview" title="Aperçu global">
@@ -105,8 +100,8 @@ function copyCurrentTheme() {
         <button class="te-action-btn" @click="handleExport" title="Exporter JSON"><Download :size="15" /> Exporter</button>
         <button class="te-action-btn te-action-btn--primary" @click="handleSave"><Save :size="15" /> Sauvegarder</button>
       </div>
+    </PageHeader>
       <input ref="fileInput" type="file" accept=".json" style="display:none" @change="handleFileImport" />
-    </div>
 
     <!-- Body -->
     <div class="te-body">

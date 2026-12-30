@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "BigFilesFinderPage" });
 import { ref, computed } from "vue";
 import { csvCell } from "@/composables/useExportData";
@@ -170,15 +171,12 @@ function exportCsv() {
 
 <template>
   <div class="bigfiles-page">
-    <div class="page-header">
-      <div>
-        <h1>Chercheur de Gros Fichiers</h1>
-        <p class="page-subtitle">Top {{ countLimit }} fichiers les plus volumineux — avec exclusions et filtre d'extension</p>
-      </div>
+    <PageHeader>
+      <template #subtitle>Top {{ countLimit }} fichiers les plus volumineux — avec exclusions et filtre d'extension</template>
       <div v-if="files.length" style="display:flex;gap:8px">
         <NButton variant="ghost" size="sm" @click="exportCsv"><Download :size="14" /> CSV</NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <NCard>
       <div class="controls">
@@ -311,8 +309,6 @@ function exportCsv() {
 
 <style scoped>
 .bigfiles-page { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .controls { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }

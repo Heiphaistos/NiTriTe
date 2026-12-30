@@ -58,7 +58,7 @@ if ($found) {
     <template #header>
       <div class="section-header">
         <ShieldCheck :size="16" />
-        <span>Detection VPN</span>
+        <span>Détection VPN</span>
         <NBadge
           v-if="vpnStatus"
           :variant="vpnStatus.detected === null ? 'neutral' : vpnStatus.detected ? 'warning' : 'success'"
@@ -76,7 +76,7 @@ if ($found) {
       <div v-if="vpnStatus" class="vpn-result" :class="vpnStatus.detected === null ? 'vpn-unknown' : vpnStatus.detected ? 'vpn-active' : 'vpn-none'">
         <component :is="vpnStatus.detected === null ? AlertTriangle : vpnStatus.detected ? ShieldOff : ShieldCheck" :size="18" />
         <div class="vpn-text">
-          <span class="vpn-title">{{ vpnStatus.detected === null ? "Vérification impossible" : vpnStatus.detected ? "VPN detecte" : "Aucun VPN detecte" }}</span>
+          <span class="vpn-title">{{ vpnStatus.detected === null ? "Vérification impossible" : vpnStatus.detected ? "VPN détecté" : "Aucun VPN détecté" }}</span>
           <span v-if="vpnStatus.adapter_name" class="vpn-sub font-mono">
             Adaptateur : {{ vpnStatus.adapter_name }}
           </span>
@@ -84,7 +84,7 @@ if ($found) {
         </div>
       </div>
       <p class="vpn-note">
-        Detection basee sur les noms d'adaptateurs reseau (WireGuard, OpenVPN, TAP, NordVPN, etc.).
+        Détection basée sur les noms d'adaptateurs réseau (WireGuard, OpenVPN, TAP, NordVPN, etc.).
         Un VPN actif peut modifier vos DNS et votre IP publique.
       </p>
     </div>

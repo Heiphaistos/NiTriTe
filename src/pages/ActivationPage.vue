@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 // Activation — Réactivation Windows (maintenance technicien).
 // Une seule voie retenue : HWID permanent (via MAS), en un clic.
 // Affiche l'état RÉEL renvoyé par slmgr/CIM ; aucune donnée inventée.
@@ -64,15 +65,11 @@ onMounted(refresh);
 
 <template>
   <div class="activation-page">
-    <header class="page-head">
-      <div>
-        <h1><KeyRound :size="22" /> Activation Windows</h1>
-        <p class="sub">Réactivation permanente (HWID) après réparation ou réinstallation, en un clic.</p>
-      </div>
+    <PageHeader subtitle="Réactivation permanente (HWID) après réparation ou réinstallation, en un clic.">
       <NButton variant="ghost" :loading="loading" @click="refresh">
         <RefreshCw :size="16" /> Rafraîchir l'état
       </NButton>
-    </header>
+    </PageHeader>
 
     <!-- État réel -->
     <NCard>
@@ -111,8 +108,6 @@ onMounted(refresh);
 
 <style scoped>
 .activation-page { display: flex; flex-direction: column; gap: 16px; padding: 4px; }
-.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-.page-head h1 { display: flex; align-items: center; gap: 8px; font-size: 1.4rem; margin: 0; }
 .sub { color: var(--text-secondary); margin: 4px 0 0; }
 .center { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); padding: 8px 0; }
 .state-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }

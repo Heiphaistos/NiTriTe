@@ -36,7 +36,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   // ─── DIAGNOSTIC — ONGLETS ────────────────────────────────────────────────────
   {
     id: "diag-os",
-    label: "Diagnostic — Système OS",
+    label: "Diagnostic — Windows",
     description: "Informations Windows, version, uptime, architecture",
     route: "/diagnostic",
     query: { tab: "os" },
@@ -56,7 +56,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-mobo",
-    label: "Diagnostic — Carte Mère",
+    label: "Diagnostic — Carte mère",
     description: "Fabricant, modèle, numéro de série de la carte mère",
     route: "/diagnostic",
     query: { tab: "mobo" },
@@ -76,7 +76,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-gpu",
-    label: "Diagnostic — GPU / Carte graphique",
+    label: "Diagnostic — GPU",
     description: "Carte graphique, VRAM, driver, résolution",
     route: "/diagnostic",
     query: { tab: "gpu" },
@@ -86,7 +86,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-ram",
-    label: "Diagnostic — RAM / Mémoire",
+    label: "Diagnostic — RAM",
     description: "Slots RAM, capacité, fréquence, type DDR",
     route: "/diagnostic",
     query: { tab: "ram" },
@@ -96,7 +96,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-disks",
-    label: "Diagnostic — Disques & Volumes",
+    label: "Diagnostic — Disques & volumes",
     description: "SSD, HDD, partitions, espace libre, volumes",
     route: "/diagnostic",
     query: { tab: "disks" },
@@ -176,7 +176,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-network",
-    label: "Diagnostic — Adaptateurs Réseau",
+    label: "Diagnostic — Adaptateurs",
     description: "Cartes réseau, IP, MAC, DNS, DHCP",
     route: "/diagnostic",
     query: { tab: "network" },
@@ -186,7 +186,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-connections",
-    label: "Diagnostic — Connexions",
+    label: "Diagnostic — Connexions TCP",
     description: "Connexions TCP/IP actives, ports ouverts",
     route: "/diagnostic",
     query: { tab: "connections" },
@@ -196,7 +196,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-nettools",
-    label: "Diagnostic — Outils Réseau",
+    label: "Diagnostic — Outils réseau",
     description: "Ping, traceroute, DNS lookup, scan de ports",
     route: "/diagnostic",
     query: { tab: "outils-reseau" },
@@ -206,7 +206,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-hosts",
-    label: "Diagnostic — Fichier Hosts",
+    label: "Diagnostic — Fichier hosts",
     description: "Afficher et éditer le fichier hosts Windows",
     route: "/diagnostic",
     query: { tab: "hosts" },
@@ -216,7 +216,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-wsl",
-    label: "Diagnostic — WSL",
+    label: "Diagnostic — WSL / Linux",
     description: "Windows Subsystem for Linux, distributions installées",
     route: "/diagnostic",
     query: { tab: "wsl" },
@@ -226,7 +226,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-software",
-    label: "Diagnostic — Logiciels installés",
+    label: "Diagnostic — Applications",
     description: "Liste complète des applications installées",
     route: "/diagnostic",
     query: { tab: "software" },
@@ -245,8 +245,18 @@ const SEARCH_INDEX: SearchEntry[] = [
     keywords: ["variables", "environnement", "environment", "path", "systeme", "utilisateur", "config"],
   },
   {
+    id: "diag-folders",
+    label: "Diagnostic — Dossiers",
+    description: "Tailles des dossiers système et utilisateur",
+    route: "/diagnostic",
+    query: { tab: "folders" },
+    section: "Diagnostic",
+    type: "tab",
+    keywords: ["dossier", "taille", "repertoire", "espace", "arborescence", "profil"],
+  },
+  {
     id: "diag-startup",
-    label: "Diagnostic — Démarrage",
+    label: "Diagnostic — Programmes au démarrage",
     description: "Programmes lancés au démarrage Windows",
     route: "/diagnostic",
     query: { tab: "startup" },
@@ -266,7 +276,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-services",
-    label: "Diagnostic — Services Windows",
+    label: "Diagnostic — Services",
     description: "Services système actifs et arrêtés",
     route: "/diagnostic",
     query: { tab: "services" },
@@ -286,7 +296,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-updates",
-    label: "Diagnostic — Mises à jour Windows",
+    label: "Diagnostic — Mises à jour",
     description: "Historique des mises à jour KB installées",
     route: "/diagnostic",
     query: { tab: "updates" },
@@ -306,7 +316,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-license",
-    label: "Diagnostic — Licence & Clés",
+    label: "Diagnostic — Licences & clés",
     description: "Clé Windows, Office, licences installées",
     route: "/diagnostic",
     query: { tab: "license" },
@@ -316,7 +326,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-drivers",
-    label: "Diagnostic — Pilotes système",
+    label: "Diagnostic — Pilotes",
     description: "Pilotes installés, état, version",
     route: "/diagnostic",
     query: { tab: "pilotes" },
@@ -345,6 +355,16 @@ const SEARCH_INDEX: SearchEntry[] = [
     keywords: ["nettoyeur", "cleaner", "nettoyage", "temp", "cache", "temporaire", "prefetch", "wintemp"],
   },
   {
+    id: "diag-tests-materiel",
+    label: "Diagnostic — Tests matériel",
+    description: "Écran (pixels morts), clavier, souris, haut-parleurs, micro, webcam",
+    route: "/diagnostic",
+    query: { tab: "tests-materiel" },
+    section: "Diagnostic",
+    type: "tab",
+    keywords: ["test", "matériel", "pixel", "pixels morts", "écran", "clavier", "touche", "souris", "haut-parleur", "son", "micro", "webcam", "caméra"],
+  },
+  {
     id: "diag-benchmark",
     label: "Diagnostic — Benchmark",
     description: "Test de performance CPU, RAM, disque",
@@ -356,7 +376,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-boot",
-    label: "Diagnostic — Boot Manager",
+    label: "Diagnostic — Boot (BCD)",
     description: "Gestionnaire de démarrage, BCD, entrées boot",
     route: "/diagnostic",
     query: { tab: "boot" },
@@ -376,7 +396,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-accounts",
-    label: "Diagnostic — Comptes utilisateurs",
+    label: "Diagnostic — Comptes",
     description: "Comptes locaux, administrateurs, invité",
     route: "/diagnostic",
     query: { tab: "comptes" },
@@ -396,7 +416,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-shares",
-    label: "Diagnostic — Partages réseau",
+    label: "Diagnostic — Partages",
     description: "Dossiers partagés sur le réseau local",
     route: "/diagnostic",
     query: { tab: "partages" },
@@ -446,7 +466,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-perf-history",
-    label: "Diagnostic — Historique Perf",
+    label: "Diagnostic — Historique Perf.",
     description: "Graphiques d'historique de performance",
     route: "/diagnostic",
     query: { tab: "perf-history" },
@@ -456,7 +476,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-bsod",
-    label: "Diagnostic — BSOD / Écran bleu",
+    label: "Diagnostic — Analyse BSOD",
     description: "Analyse des crashs et écrans bleus Windows",
     route: "/diagnostic",
     query: { tab: "bsod" },
@@ -466,7 +486,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-repair",
-    label: "Diagnostic — Réparation Windows",
+    label: "Diagnostic — Réparation",
     description: "DISM, SFC, réparation fichiers système",
     route: "/diagnostic",
     query: { tab: "reparation" },
@@ -476,7 +496,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-tools",
-    label: "Diagnostic — Outils",
+    label: "Diagnostic — Boîte à outils",
     description: "Outils Windows intégrés et utilitaires",
     route: "/diagnostic",
     query: { tab: "tools" },
@@ -486,7 +506,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "diag-scan",
-    label: "Diagnostic — Scan Total",
+    label: "Diagnostic — Scan avancé",
     description: "Analyse complète de l'état du système",
     route: "/diagnostic",
     query: { tab: "scan" },
@@ -518,7 +538,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "tools",
-    label: "Outils Système",
+    label: "Boîte à outils",
     description: "Utilitaires Windows intégrés et tiers",
     route: "/tools",
     section: "Logiciels",
@@ -536,7 +556,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "portables",
-    label: "Apps Portables",
+    label: "Applications portables",
     description: "Applications portables sans installation",
     route: "/portables",
     section: "Logiciels",
@@ -545,7 +565,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "os-downloads",
-    label: "OS & USB Tools",
+    label: "Téléchargement OS",
     description: "Télécharger ISO Windows, outils de création USB bootable",
     route: "/os-downloads",
     section: "Logiciels",
@@ -573,8 +593,43 @@ const SEARCH_INDEX: SearchEntry[] = [
 
   // ─── AVANCÉ ──────────────────────────────────────────────────────────────────
   {
+    id: "clone-disk",
+    label: "Cloner un disque vers un autre (SSD, HDD, boîtier USB)",
+    description: "Toutes les partitions, vers un disque plus grand ou plus petit, démarrable",
+    route: "/clone", query: { tab: "disk" }, section: "Stockage & Données", type: "feature",
+    keywords: ["clone", "cloner", "clonage", "ssd", "hdd", "migration", "disque", "partition", "efi", "mbr", "boitier", "usb", "externe", "remplacer"],
+  },
+  {
+    id: "recovery-undelete",
+    label: "Récupérer des fichiers supprimés",
+    description: "Corbeille vidée, Maj+Suppr : lecture directe de la table des fichiers",
+    route: "/data-recovery", query: { tab: "undelete" }, section: "Stockage & Données", type: "feature",
+    keywords: ["supprime", "supprimes", "efface", "effaces", "perdu", "recuperer", "undelete", "mft", "photo", "document", "corbeille videe"],
+  },
+  {
+    id: "recovery-image",
+    label: "Image d'un disque abîmé (avec reprise)",
+    description: "Sauve d'abord ce qui se lit bien, puis gratte les zones difficiles ; carte au format ddrescue",
+    route: "/data-recovery", query: { tab: "image" }, section: "Stockage & Données", type: "feature",
+    keywords: ["image", "disque", "mourant", "abime", "hs", "secteurs", "defectueux", "ddrescue", "sauver", "panne", "claque"],
+  },
+  {
+    id: "disk-health",
+    label: "Santé des disques (SMART) et disques contrefaits",
+    description: "Tous les attributs SMART, NVMe, boîtiers USB, indice de confiance, test de capacité réelle",
+    route: "/diagnostic", query: { tab: "disks" }, section: "Diagnostic", type: "feature",
+    keywords: ["smart", "sante", "disque", "crystaldisk", "usure", "secteurs", "nvme", "contrefacon", "faux", "capacite", "validrive", "authentique", "fiabilite"],
+  },
+  {
+    id: "battery-test",
+    label: "Test de décharge de la batterie",
+    description: "Mesure réelle de l'autonomie et de la capacité, avec courbe et export",
+    route: "/diagnostic", query: { tab: "battery" }, section: "Diagnostic", type: "feature",
+    keywords: ["batterie", "autonomie", "decharge", "usure", "capacite", "test", "portable"],
+  },
+  {
     id: "clone",
-    label: "Clonage Système",
+    label: "Clonage de disque",
     description: "Cloner un disque, créer une image système",
     route: "/clone",
     section: "Avancé",
@@ -583,7 +638,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "data-recovery",
-    label: "Récupération Données",
+    label: "Récupération de données",
     description: "Récupérer fichiers supprimés, VSS, corbeille",
     route: "/data-recovery",
     section: "Avancé",
@@ -603,7 +658,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "drivers",
-    label: "Drivers",
+    label: "Pilotes",
     description: "Mettre à jour les pilotes GPU, réseau, etc.",
     route: "/drivers",
     section: "Maintenance",
@@ -639,7 +694,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "scanvirus",
-    label: "Scan Antivirus",
+    label: "Scan antivirus",
     description: "Scan antivirus et détection de malwares",
     route: "/scanvirus",
     section: "Maintenance",
@@ -677,7 +732,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "scripts",
-    label: "Scripts Windows",
+    label: "Scripts",
     description: "Scripts PowerShell et batch automatisés",
     route: "/scripts",
     section: "Réseau & Terminal",
@@ -688,7 +743,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   // ─── INTELLIGENCE ────────────────────────────────────────────────────────────
   {
     id: "ai-agents",
-    label: "Agent IA",
+    label: "Assistant IA",
     description: "Assistant IA avec Ollama, analyse système automatisée",
     route: "/ai-agents",
     section: "Intelligence",
@@ -697,7 +752,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "knowledge-base",
-    label: "Base de Connaissances",
+    label: "Base de connaissances",
     description: "Guides et documentation Windows intégrée",
     route: "/knowledge-base",
     section: "Intelligence",
@@ -717,7 +772,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   // ─── RAPPORTS ────────────────────────────────────────────────────────────────
   {
     id: "logs",
-    label: "Logs",
+    label: "Journaux",
     description: "Journaux d'événements et logs d'application",
     route: "/logs",
     section: "Rapports",
@@ -726,7 +781,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "theme-editor",
-    label: "Éditeur de Thème",
+    label: "Éditeur de thème",
     description: "Personnaliser l'apparence, couleurs, thèmes",
     route: "/theme-editor",
     section: "Rapports",
@@ -737,7 +792,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   // ─── NOUVELLES PAGES STANDALONE ──────────────────────────────────────────────
   {
     id: "page-hosts-editor",
-    label: "Éditeur Hosts",
+    label: "Fichier hosts",
     description: "Éditer le fichier hosts Windows, bloquer des domaines",
     route: "/hosts-editor",
     section: "Avancé",
@@ -764,7 +819,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-benchmark",
-    label: "Benchmark Système",
+    label: "Benchmark",
     description: "Tester les performances CPU, RAM et disque, score",
     route: "/benchmark",
     section: "Performance",
@@ -773,7 +828,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-cleaner",
-    label: "Nettoyeur Avancé",
+    label: "Nettoyeur",
     description: "Supprimer fichiers temporaires, cache, libérer espace disque",
     route: "/cleaner",
     section: "Maintenance",
@@ -782,7 +837,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-perf-history",
-    label: "Historique Performances",
+    label: "Historique Perf.",
     description: "Graphiques CPU, RAM, disque et réseau sur une période",
     route: "/perf-history",
     section: "Performance",
@@ -791,7 +846,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-boot-manager",
-    label: "Boot Manager",
+    label: "Boot (BCD)",
     description: "Gérer les entrées de démarrage BCD, timeout, récupération",
     route: "/boot-manager",
     section: "Avancé",
@@ -800,7 +855,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-restore-points",
-    label: "Points de Restauration",
+    label: "Points de restauration",
     description: "Créer et consulter les points de restauration Windows",
     route: "/restore-points",
     section: "Avancé",
@@ -809,7 +864,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   },
   {
     id: "page-wsl",
-    label: "WSL — Linux",
+    label: "WSL / Linux",
     description: "Distributions Linux WSL, console bash intégrée",
     route: "/wsl",
     section: "Avancé",
@@ -826,6 +881,143 @@ const SEARCH_INDEX: SearchEntry[] = [
     section: "Configuration",
     type: "page",
     keywords: ["parametres", "settings", "configuration", "options", "preferences", "langue", "theme", "version"],
+  },
+
+  // ─── PAGES AJOUTÉES (couverture complète du menu) ───────────────────────────
+  {
+    id: "monitoring",
+    label: "Monitoring",
+    description: "Ressources en direct : CPU, RAM, GPU, réseau, processus",
+    route: "/monitoring",
+    section: "Système",
+    type: "page",
+    keywords: ["monitoring", "temps reel", "direct", "cpu", "ram", "gpu", "processus", "graphique", "ressources", "surveillance"],
+  },
+  {
+    id: "turbo-mode",
+    label: "Mode turbo",
+    description: "Optimisations en un clic selon l'usage (jeu, bureautique, silencieux)",
+    route: "/turbo-mode",
+    section: "Système",
+    type: "page",
+    keywords: ["turbo", "mode", "profil", "jeu", "gaming", "performance", "boost", "alimentation", "plan"],
+  },
+  {
+    id: "dependencies",
+    label: "Dépendances",
+    description: "Vérifier et installer les outils essentiels (.NET, Visual C++, runtimes)",
+    route: "/dependencies",
+    section: "Logiciels",
+    type: "page",
+    keywords: ["dependance", "runtime", "net", "visual c++", "redistribuable", "vcredist", "directx", "java", "outils"],
+  },
+  {
+    id: "temperatures",
+    label: "Températures",
+    description: "Températures et capteurs : CPU, GPU, carte mère, ventilateurs",
+    route: "/temperatures",
+    section: "Performance",
+    type: "page",
+    keywords: ["temperature", "capteur", "chaleur", "cpu", "gpu", "ventilateur", "surchauffe", "degres", "lhm"],
+  },
+  {
+    id: "stats-reports",
+    label: "Rapports statistiques",
+    description: "Vue d'ensemble et génération de rapports système",
+    route: "/stats-reports",
+    section: "Performance",
+    type: "page",
+    keywords: ["statistique", "rapport", "bilan", "uptime", "synthese", "export", "pdf"],
+  },
+  {
+    id: "disk-visualizer",
+    label: "Espace disque",
+    description: "Carte interactive de l'occupation disque par dossiers",
+    route: "/disk-visualizer",
+    section: "Stockage & Données",
+    type: "page",
+    keywords: ["espace", "disque", "occupation", "dossier", "volumineux", "arborescence", "carte", "treemap", "plein"],
+  },
+  {
+    id: "big-files",
+    label: "Gros fichiers",
+    description: "Les fichiers les plus volumineux, avec filtres et exclusions",
+    route: "/big-files",
+    section: "Stockage & Données",
+    type: "page",
+    keywords: ["gros", "fichier", "volumineux", "espace", "lourd", "nettoyer", "taille"],
+  },
+  {
+    id: "duplicate-finder",
+    label: "Doublons",
+    description: "Trouver et supprimer les fichiers en double (empreinte ou nom)",
+    route: "/duplicate-finder",
+    section: "Stockage & Données",
+    type: "page",
+    keywords: ["doublon", "duplique", "double", "copie", "sha256", "empreinte", "identique"],
+  },
+  {
+    id: "hash-checker",
+    label: "Vérificateur de hash",
+    description: "Calculer et vérifier l'empreinte d'un fichier (MD5, SHA, VirusTotal)",
+    route: "/hash-checker",
+    section: "Stockage & Données",
+    type: "page",
+    keywords: ["hash", "empreinte", "md5", "sha256", "sha1", "integrite", "checksum", "virustotal", "verifier"],
+  },
+  {
+    id: "dns-switcher",
+    label: "Serveurs DNS",
+    description: "Changer de serveur DNS en un clic, tester la latence",
+    route: "/dns-switcher",
+    section: "Réseau",
+    type: "page",
+    keywords: ["dns", "serveur", "cloudflare", "google", "latence", "internet", "resolution", "8.8.8.8", "changer"],
+  },
+  {
+    id: "wifi-analyzer",
+    label: "Analyseur WiFi",
+    description: "Réseaux WiFi autour, canaux, signal et recommandations",
+    route: "/wifi-analyzer",
+    section: "Réseau",
+    type: "page",
+    keywords: ["wifi", "sans fil", "canal", "signal", "reseau", "force", "heatmap", "2.4", "5ghz"],
+  },
+  {
+    id: "port-scanner",
+    label: "Scanner de ports",
+    description: "Ports ouverts sur ce PC et processus associés",
+    route: "/port-scanner",
+    section: "Réseau",
+    type: "page",
+    keywords: ["port", "ouvert", "scan", "tcp", "ecoute", "processus", "firewall", "connexion"],
+  },
+  {
+    id: "docker",
+    label: "Docker",
+    description: "Gérer les conteneurs, images et volumes Docker",
+    route: "/docker",
+    section: "Avancé",
+    type: "page",
+    keywords: ["docker", "conteneur", "container", "image", "volume", "compose", "desktop"],
+  },
+  {
+    id: "profiles",
+    label: "Profils",
+    description: "Sauvegarder et restaurer des configurations (thème, IA, préférences)",
+    route: "/profiles",
+    section: "Configuration",
+    type: "page",
+    keywords: ["profil", "configuration", "preference", "theme", "sauvegarde", "restaurer", "export"],
+  },
+  {
+    id: "winpe",
+    label: "Mode WinPE",
+    description: "Support et réparation hors Windows : comptes, disque, registre",
+    route: "/winpe",
+    section: "Avancé",
+    type: "page",
+    keywords: ["winpe", "pe", "hors ligne", "reparation", "sam", "mot de passe", "registre", "depannage", "boot"],
   },
 ];
 

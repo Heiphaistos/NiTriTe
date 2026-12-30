@@ -476,6 +476,19 @@ async fn cleanup_on_exit(app: tauri::AppHandle, state: tauri::State<'_, AppState
     ai::llamacpp::stop_server(&state.llamacpp_process).await;
 
     tokio::task::spawn_blocking(move || {
+        // 0 bis. Opérations suivies arrêtées, puis tout outil sans fenêtre
+        //    (PowerShell, robocopy, dism…) encore attaché à NiTriTe est tué
+        //    avec sa descendance : rien ne continue à tourner, invisible, sur
+        //    le PC du client une fois la fenêtre fermée.
+        let stopped = system::jobs::cancel_all();
+        if stopped > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(800));
+        }
+        let killed = system::jobs::kill_hidden_children();
+        if stopped + killed > 0 {
+            tracing::info!("fermeture : {stopped} opération(s) arrêtée(s), {killed} processus auxiliaire(s) tué(s)");
+        }
+
         // 1. Logs applicatif (.logs/ a cote de l'exe, la ou logging.rs ecrit).
         //    Surtout pas `current_dir()` : lance depuis un terminal ouvert dans
         //    un autre projet, NiTriTe effacait le `.logs` de CE projet.
@@ -561,6 +574,8 @@ fn spawn_detached_trace_cleaner() {
          rmdir /s /q \"%APPDATA%\\com.nitrite.tool\" 2>nul\r\n\
          rmdir /s /q \"%LOCALAPPDATA%\\Nitrite\" 2>nul\r\n\
          del /f /q \"%TEMP%\\nitrite*\" 2>nul\r\n\
+         for /d %%D in (\"%TEMP%\\nitrite*\") do rmdir /s /q \"%%D\" 2>nul\r\n\
+         for /d %%D in (\"%ProgramData%\\NiTriTe-*\") do rmdir /s /q \"%%D\" 2>nul\r\n\
          del \"%~f0\" 2>nul\r\n"
     );
     if std::fs::write(&script, body).is_err() {

@@ -158,7 +158,7 @@ describe("onglets ouverts (Console)", () => {
     const { wrapper, router } = await mountShell("console", "/diagnostic");
     await router.push("/cleaner");
     await flushPromises();
-    expect(wrapper.findAll(".con-tab").map(t => t.text())).toEqual(["Diagnostic", "Nettoyeur Avancé"]);
+    expect(wrapper.findAll(".con-tab").map(t => t.text())).toEqual(["Diagnostic", "Nettoyeur"]);
     await wrapper.findAll(".con-tab__x")[1].trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/diagnostic");

@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "ClonePage" });
-import { ref, computed, onMounted, watch, onUnmounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { invoke, invokeRaw } from "@/utils/invoke";
 import NButton from "@/components/ui/NButton.vue";
-import NProgress from "@/components/ui/NProgress.vue";
-import NSpinner from "@/components/ui/NSpinner.vue";
+import JobInline from "@/components/shared/JobInline.vue";
 import NBadge from "@/components/ui/NBadge.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import PartitionManagerTab from "@/components/recovery/PartitionManagerTab.vue";
+import DiskClonePanel from "@/components/clone/DiskClonePanel.vue";
 import {
   Copy, HardDrive, RefreshCw, Play, AlertTriangle,
   CheckCircle, XCircle, Server, Cpu, Shield,
@@ -24,19 +26,15 @@ interface DiskInfo {
   index: number; label: string; size_gb: number; disk_type: string;
   bus_type: string; is_removable?: boolean; partitions: PartitionInfo[];
 }
-interface CloneProgress { step: string; percent: number; message: string; }
-interface CloneResult { success: boolean; method: string; message: string; duration_secs: number; }
+interface CloneResult { success: boolean; method: string; message: string; duration_secs: number; cancelled: boolean; }
 
-type Tab = "image" | "robocopy" | "partitions";
-const activeTab = ref<Tab>("image");
+type Tab = "disk" | "image" | "robocopy" | "partitions";
+const activeTab = usePageTab<Tab>(["disk", "image", "robocopy", "partitions"], "disk");
 const disks = ref<DiskInfo[]>([]);
 const loadingDisks = ref(false);
 const sourceDrive = ref("");
 const targetDrive = ref("");
 const cloning = ref(false);
-const progress = ref(0);
-const progressMsg = ref("");
-const progressStep = ref(0); // 0=idle 1=prep 2=copy 3=verify 4=done
 const result = ref<CloneResult | null>(null);
 const confirmed = ref(false);
 
@@ -44,8 +42,6 @@ watch(activeTab, () => {
   confirmed.value = false;
   targetDrive.value = "";
   result.value = null;
-  progress.value = 0;
-  progressStep.value = 0;
 });
 
 const drivesWithLetters = computed(() =>
@@ -91,107 +87,46 @@ async function loadDisks() {
   loadingDisks.value = false;
 }
 
-let unlistenCloneProgress: (() => void) | null = null;
+// La progression (pourcentage réel, débit, temps restant, pause, arrêt) vient
+// de l'opération suivie : composant JobInline dans le gabarit.
+onMounted(loadDisks);
 
-onMounted(async () => {
-  try {
-    const { listen } = await import("@tauri-apps/api/event");
-    unlistenCloneProgress = await listen<CloneProgress>("clone-progress", (ev) => {
-      progress.value = ev.payload.percent;
-      progressMsg.value = ev.payload.message;
-      if (ev.payload.percent < 20) progressStep.value = 1;
-      else if (ev.payload.percent < 85) progressStep.value = 2;
-      else if (ev.payload.percent < 100) progressStep.value = 3;
-      else progressStep.value = 4;
-    });
-  } catch (e) {
-    notify.error("Monitoring clonage", "Impossible d'écouter les événements de progression.");
-  }
-  await loadDisks();
-});
-
-onUnmounted(() => {
-  if (unlistenCloneProgress) { unlistenCloneProgress(); unlistenCloneProgress = null; }
-});
+function reportResult(r: CloneResult, okTitle: string, koTitle: string) {
+  if (r.cancelled) notify.warning("Opération arrêtée", r.message);
+  else if (r.success) notify.success(okTitle, r.message);
+  else notify.error(koTitle, r.message);
+}
 
 async function startSystemImage() {
-  if (!targetDrive.value || !confirmed.value) return;
-  cloning.value = true; result.value = null; progress.value = 5; progressStep.value = 1;
-  startTimer();
-  progressMsg.value = "Lancement de Windows Backup (wbadmin)...";
+  if (!targetDrive.value || !confirmed.value || cloning.value) return;
+  cloning.value = true; result.value = null;
   try {
     result.value = await invokeRaw<CloneResult>("start_system_image", { targetDrive: targetDrive.value });
-    progressStep.value = 4;
-    if (result.value.success) notify.success("Image système créée", result.value.message);
-    else notify.error("Clonage échoué", result.value.message);
+    reportResult(result.value, "Image système créée", "Image système échouée");
   } catch (e: unknown) {
     notify.error("Erreur", String(e));
   }
-  stopTimer();
   cloning.value = false;
 }
 
 async function startRobocopy() {
-  if (!sourceDrive.value || !targetDrive.value || !confirmed.value) return;
-  if (sourceDrive.value === targetDrive.value) { notify.error("Clonage impossible", "Source et destination identiques."); return; }
-  cloning.value = true; result.value = null; progress.value = 5; progressStep.value = 1;
-  startTimer();
-  progressMsg.value = "Démarrage Robocopy...";
+  if (!sourceDrive.value || !targetDrive.value || !confirmed.value || cloning.value) return;
+  if (sourceDrive.value === targetDrive.value) { notify.error("Copie impossible", "Source et destination identiques."); return; }
+  cloning.value = true; result.value = null;
   try {
     result.value = await invokeRaw<CloneResult>("start_robocopy_clone", {
       sourceDrive: sourceDrive.value,
       targetDrive: targetDrive.value,
     });
-    progressStep.value = 4;
-    if (result.value.success) notify.success("Clonage terminé", result.value.message);
-    else notify.error("Erreur Robocopy", result.value.message);
+    reportResult(result.value, "Copie terminée", "Copie incomplète");
   } catch (e: unknown) {
     notify.error("Erreur", String(e));
   }
-  stopTimer();
   cloning.value = false;
 }
 
 function formatSize(gb: number) {
   return gb >= 1000 ? `${(gb / 1000).toFixed(1)} To` : `${gb.toFixed(0)} Go`;
-}
-
-const stepLabels = ["Préparation", "Copie", "Vérification", "Terminé"];
-
-// Chronomètre
-const elapsedSecs = ref(0);
-let elapsedTimer: ReturnType<typeof setInterval> | null = null;
-function startTimer() { elapsedSecs.value = 0; elapsedTimer = setInterval(() => elapsedSecs.value++, 1000); }
-function stopTimer() { if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null; } }
-function formatElapsed(s: number) { return `${Math.floor(s / 60)}min ${s % 60}s`; }
-onUnmounted(stopTimer);
-
-// ETA & débit estimé (basé sur progression % / temps écoulé)
-const etaSecs = computed((): number | null => {
-  if (!cloning.value || progress.value <= 0 || elapsedSecs.value < 3) return null;
-  const rate = progress.value / elapsedSecs.value; // % par seconde
-  if (rate <= 0) return null;
-  const remaining = 100 - progress.value;
-  return Math.round(remaining / rate);
-});
-
-const speedStr = computed((): string | null => {
-  if (!cloning.value || progress.value <= 0 || elapsedSecs.value < 3) return null;
-  // Estimer la taille totale d'après la partition source
-  const srcPart = activeTab.value === 'robocopy'
-    ? drivesWithLetters.value.find(p => p.letter.replace(':', '') === sourceDrive.value)
-    : drivesWithLetters.value.find(p => p.is_boot || p.is_system);
-  if (!srcPart) return null;
-  const usedGb = srcPart.size_gb - srcPart.free_gb;
-  if (usedGb <= 0) return null;
-  const copiedGb = (progress.value / 100) * usedGb;
-  const mbPerSec = (copiedGb * 1024) / elapsedSecs.value;
-  return mbPerSec >= 1 ? `${mbPerSec.toFixed(0)} MB/s` : `${(mbPerSec * 1024).toFixed(0)} KB/s`;
-});
-
-function formatEta(s: number): string {
-  if (s < 60) return `${s}s`;
-  return `${Math.floor(s / 60)}min ${s % 60}s`;
 }
 
 // Validation source ≠ cible (lettre identique)
@@ -257,20 +192,12 @@ const spaceCheck = computed(() => {
 <template>
   <div class="clone-page">
 
-    <!-- Header Premium -->
-    <div class="clone-hero">
-      <div class="hero-icon-wrap">
-        <div class="hero-icon"><Copy :size="28" /></div>
-      </div>
-      <div class="hero-text">
-        <h1 class="hero-title">Clonage &amp; Sauvegarde Système</h1>
-        <p class="hero-desc">Image système complète ou copie disque-à-disque — migration Windows 10/11 sécurisée</p>
-      </div>
-      <NBadge variant="info" style="flex-shrink:0">Admin requis</NBadge>
-    </div>
+    <PageHeader subtitle="Disque à disque, image système, copie de fichiers ou gestion des partitions">
+      <NBadge variant="info">Admin requis</NBadge>
+    </PageHeader>
 
     <!-- Carte prérequis -->
-    <div class="prereq-card">
+    <div v-if="activeTab !== 'disk'" class="prereq-card">
       <div class="prereq-title"><Shield :size="14" /> Prérequis</div>
       <div class="prereq-list">
         <div class="prereq-item"><CheckCircle :size="13" style="color:var(--success)" /> Droits administrateur Windows</div>
@@ -282,10 +209,18 @@ const spaceCheck = computed(() => {
 
     <!-- Méthodes recommandées -->
     <div class="methods-row">
+      <div class="method-card" :class="{ selected: activeTab === 'disk' }" @click="activeTab = 'disk'">
+        <div class="method-icon method-icon-purple"><HardDrive :size="20" /></div>
+        <div class="method-info">
+          <span class="method-name">Disque à disque <span class="method-badge">Recommandé</span></span>
+          <span class="method-desc">Clone toutes les partitions vers un disque plus grand ou plus petit, démarrable</span>
+        </div>
+        <ChevronRight :size="14" class="method-arrow" :class="{ active: activeTab === 'disk' }" />
+      </div>
       <div class="method-card" :class="{ selected: activeTab === 'image' }" @click="activeTab = 'image'">
         <div class="method-icon method-icon-blue"><Server :size="20" /></div>
         <div class="method-info">
-          <span class="method-name">Image Système <span class="method-badge">Recommandé</span></span>
+          <span class="method-name">Image Système</span>
           <span class="method-desc">wbadmin — récupération complète OS depuis le démarrage</span>
         </div>
         <ChevronRight :size="14" class="method-arrow" :class="{ active: activeTab === 'image' }" />
@@ -308,8 +243,10 @@ const spaceCheck = computed(() => {
       </div>
     </div>
 
+    <DiskClonePanel v-if="activeTab === 'disk'" />
+
     <!-- Toolbar -->
-    <div class="toolbar">
+    <div v-if="activeTab !== 'disk'" class="toolbar">
       <NButton variant="ghost" size="sm" :loading="loadingDisks" @click="loadDisks">
         <RefreshCw :size="13" /> Actualiser les disques
       </NButton>
@@ -317,7 +254,8 @@ const spaceCheck = computed(() => {
     </div>
 
     <!-- Loading -->
-    <div v-if="loadingDisks" class="loading-state"><NSpinner :size="22" /><p>Détection des disques...</p></div>
+    <div v-if="activeTab === 'disk'"></div>
+    <div v-else-if="loadingDisks" class="loading-state"><NSpinner :size="22" /><p>Détection des disques...</p></div>
 
     <template v-else>
 
@@ -441,32 +379,15 @@ const spaceCheck = computed(() => {
         </NButton>
       </template>
 
-      <!-- Progression avec étapes visuelles -->
-      <div v-if="cloning || progress > 0" class="progress-section">
-        <!-- Étapes -->
-        <div class="step-bar">
-          <div v-for="(label, i) in stepLabels" :key="i" class="step-item" :class="{ done: progressStep > i+1, active: progressStep === i+1 }">
-            <div class="step-dot">{{ progressStep > i+1 ? '✓' : i+1 }}</div>
-            <span class="step-label">{{ label }}</span>
-          </div>
-        </div>
-        <div class="progress-header">
-          <NSpinner v-if="cloning" :size="14" />
-          <span>{{ progressMsg }}</span>
-          <span v-if="cloning && elapsedSecs > 0" class="elapsed-badge">⏱ {{ formatElapsed(elapsedSecs) }}</span>
-          <span v-if="cloning && speedStr" class="speed-badge">{{ speedStr }}</span>
-          <span v-if="cloning && etaSecs !== null" class="eta-badge">ETA : {{ formatEta(etaSecs as number) }}</span>
-        </div>
-        <NProgress :value="progress" showLabel size="lg" />
-        <p class="progress-note">Cette opération peut prendre plusieurs minutes selon la taille du disque.</p>
-      </div>
+      <!-- Progression réelle : pourcentage, débit, temps restant, pause / reprise / arrêt -->
+      <JobInline v-if="activeTab !== 'partitions'" kind="clone" />
 
       <!-- Résultat -->
       <div v-if="result" class="result-card" :class="result.success ? 'success' : 'error'">
         <CheckCircle v-if="result.success" :size="22" />
         <XCircle v-else :size="22" />
         <div>
-          <p class="result-title">{{ result.success ? '✓ Opération réussie' : '✕ Opération échouée' }}</p>
+          <p class="result-title">{{ result.success ? 'Opération réussie' : result.cancelled ? 'Opération arrêtée' : 'Opération échouée' }}</p>
           <p class="result-method">Méthode : {{ result.method }}</p>
           <p class="result-msg">{{ result.message }}</p>
           <p class="result-duration">Durée : {{ Math.floor(result.duration_secs / 60) }}min {{ result.duration_secs % 60 }}s</p>
@@ -569,8 +490,8 @@ const spaceCheck = computed(() => {
 .prereq-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
 
 /* Méthodes */
-.methods-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
-@media (max-width: 700px) { .methods-row { grid-template-columns: 1fr; } }
+.methods-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+@media (max-width: 700px) { .methods-row { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); } }
 .method-card {
   display: flex; align-items: center; gap: 14px; padding: 14px 16px;
   border: 1.5px solid var(--border); border-radius: var(--radius-xl);
@@ -589,6 +510,7 @@ const spaceCheck = computed(() => {
 }
 .method-icon-blue { background: linear-gradient(135deg, #3b82f6, #2563eb); box-shadow: 0 4px 12px rgba(59,130,246,.35); }
 .method-icon-orange { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 4px 12px rgba(249,115,22,.35); }
+.method-icon-purple { background: linear-gradient(135deg, #8b5cf6, #6d28d9); box-shadow: 0 4px 12px rgba(139,92,246,.35); }
 .method-icon-green  { background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 4px 12px rgba(34,197,94,.35); }
 .method-info { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .method-name { font-size: 14px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }

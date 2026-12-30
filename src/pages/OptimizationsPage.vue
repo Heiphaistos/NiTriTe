@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "OptimizationsPage" });
 import { ref, computed, onMounted, type Component } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
 import NCard from "@/components/ui/NCard.vue";
 import NButton from "@/components/ui/NButton.vue";
 import NSpinner from "@/components/ui/NSpinner.vue";
-import DiagBanner from "@/components/ui/DiagBanner.vue";
+import NModal from "@/components/ui/NModal.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import BrowserCleanupCard from "@/components/optimizations/BrowserCleanupCard.vue";
 import StartupProgramsCard from "@/components/optimizations/StartupProgramsCard.vue";
+import TweaksPanel from "@/components/optimizations/TweaksPanel.vue";
 import TurboModePage from "@/pages/TurboModePage.vue";
 import {
   Trash2, FileX, HardDrive, RefreshCw,
@@ -17,7 +20,7 @@ import {
 } from "lucide-vue-next";
 
 type MainTab = "optimizations" | "turbo";
-const mainTab = ref<MainTab>("optimizations");
+const mainTab = usePageTab<MainTab>(["optimizations", "turbo"], "optimizations");
 
 const notify = useNotificationStore();
 
@@ -37,12 +40,12 @@ async function emptyRecycleBin() {
   try {
     const result = await invoke<{ message: string }>("empty_recycle_bin");
     recycleBin.value = { loading: false, done: true, message: result.message };
-    notify.success("Corbeille videe", result.message);
+    notify.success("Corbeille vidée", result.message);
     logAction("Vider la corbeille", true);
   } catch (e: unknown) {
     if (!isTauriContext()) {
-      recycleBin.value = { loading: false, done: true, message: "Corbeille videe (demo)" };
-      notify.info("Mode dev", "Simulation : corbeille videe");
+      recycleBin.value = { loading: false, done: true, message: "Corbeille vidée (demo)" };
+      notify.info("Mode dev", "Simulation : corbeille vidée");
     } else {
       const msg = e instanceof Error ? e.message : String(e);
       recycleBin.value = { loading: false, done: false, message: msg };
@@ -57,12 +60,12 @@ async function cleanTempFiles() {
   try {
     const result = await invoke<{ files_deleted: number; space_freed: string; message: string }>("clean_temp_files");
     tempFiles.value = { loading: false, done: true, message: result.message };
-    notify.success("Nettoyage termine", result.message);
+    notify.success("Nettoyage terminé", result.message);
     logAction("Nettoyer fichiers temp", true);
   } catch (e: unknown) {
     if (!isTauriContext()) {
-      tempFiles.value = { loading: false, done: true, message: "247 fichiers supprimes, 1.2 GB liberes (demo)" };
-      notify.info("Mode dev", "Simulation : fichiers temp nettoyes");
+      tempFiles.value = { loading: false, done: true, message: "247 fichiers supprimés, 1.2 GB libérés (demo)" };
+      notify.info("Mode dev", "Simulation : fichiers temp nettoyés");
     } else {
       const msg = e instanceof Error ? e.message : String(e);
       tempFiles.value = { loading: false, done: false, message: msg };
@@ -81,8 +84,8 @@ async function runDiskCleanup() {
     logAction("Nettoyage de disque", true);
   } catch (e: unknown) {
     if (!isTauriContext()) {
-      diskCleanup.value = { loading: false, done: true, message: "Nettoyage de disque termine (demo)" };
-      notify.info("Mode dev", "Simulation : nettoyage disque effectue");
+      diskCleanup.value = { loading: false, done: true, message: "Nettoyage de disque terminé (demo)" };
+      notify.info("Mode dev", "Simulation : nettoyage disque effectué");
     } else {
       const msg = e instanceof Error ? e.message : String(e);
       diskCleanup.value = { loading: false, done: false, message: msg };
@@ -123,89 +126,73 @@ interface DebloatResult { action: string; success: boolean; message: string; }
 interface DebloatBtn {
   id: string; label: string; icon: Component;
   cmd: string; param?: string;
+  /** Texte de confirmation : présent pour toute action qui ne s'annule pas. */
+  confirm?: string;
   loading: boolean; result: DebloatResult | null;
 }
 
-function db(id: string, label: string, icon: Component, cmd = "debloat_run_extra"): DebloatBtn {
-  return { id, label, icon, cmd, param: cmd === "debloat_run_extra" ? id : undefined, loading: false, result: null };
+function db(id: string, label: string, icon: Component, cmd = "debloat_run_extra", confirm?: string): DebloatBtn {
+  return { id, label, icon, cmd, param: cmd === "debloat_run_extra" ? id : undefined, confirm, loading: false, result: null };
 }
 
-const debloatBtns = ref<DebloatBtn[]>([
-  db("telemetry", "Désactiver Télémétrie", Shield, "debloat_disable_telemetry"),
-  db("cortana", "Désactiver Cortana", Shield, "debloat_disable_cortana"),
-  db("xbox", "Services Xbox", Shield, "debloat_disable_xbox"),
-  db("superfetch", "Désactiver SysMain", Zap, "debloat_disable_superfetch"),
-  db("tips", "Conseils Windows", Shield, "debloat_disable_tips"),
-  db("bloatware", "Supprimer Bloatware UWP", Trash2, "debloat_remove_bloatware"),
-  db("disable_gamebar", "Game Bar & DVR", Shield),
-  db("disable_bing_search", "Désactiver Bing Start", Shield),
-  db("disable_widgets", "Désactiver Widgets", Shield),
-  db("disable_ads", "Publicités Windows", Shield),
-  db("disable_activity_history", "Historique Activité", Shield),
-  db("disable_remote_assistance", "Assistance à Distance", Shield),
-  db("disable_startup_sound", "Son Démarrage", Shield),
-  db("clear_prefetch", "Vider Prefetch", Trash2),
-  db("remove_teams", "Supprimer Teams", Trash2),
-  db("disable_recall", "Désactiver Recall/IA", Shield),
-  db("disable_ink_workspace", "Windows Ink Workspace", Shield),
-  db("disable_location", "Service Localisation", Shield),
-  db("disable_feedback", "Retours Expérience", Shield),
-  db("disable_consumer_features", "Promos Windows", Shield),
-]);
-
+// Actions ponctuelles uniquement. Les réglages persistants (LLMNR, Nagle, IPv6,
+// Bureau à distance, indexation, plan d'alimentation…) sont dans « Réglages
+// Windows réversibles » ci-dessus, où ils peuvent être annulés.
 const networkBtns = ref<DebloatBtn[]>([
   db("dns", "Flush DNS", Wifi, "debloat_flush_dns"),
-  db("winsock", "Reset Winsock + TCP/IP", Wifi, "debloat_reset_network"),
-  db("renew_ip", "Renouveler IP (release/renew)", Wifi),
   db("register_dns", "Réenregistrer DNS", Wifi),
-  db("disable_ipv6", "Désactiver IPv6", Wifi),
-  db("disable_teredo", "Désactiver Teredo", Wifi),
-  db("disable_llmnr", "Désactiver LLMNR", Shield),
-  db("disable_netbios", "Désactiver NetBIOS TCP", Shield),
-  db("reset_firewall", "Reset Pare-feu", Shield),
-  db("disable_wifi_sense", "Désactiver Wi-Fi Sense", Wifi),
-  db("disable_nagle", "Désactiver Nagle (gaming)", Zap),
   db("purge_arp", "Purger Cache ARP", Wifi),
-  db("set_dns_google", "DNS Google (8.8.8.8)", Wifi),
-  db("set_dns_cloudflare", "DNS Cloudflare (1.1.1.1)", Wifi),
-  db("optimize_mtu", "Optimiser MTU (1500)", Wifi),
   db("show_net_stats", "Statistiques Réseau", Wifi),
-  db("reset_winsock_only", "Reset Winsock seul", Wifi),
-  db("reset_tcpip_only", "Reset TCP/IP seul", Wifi),
-  db("disable_rdp", "Désactiver Bureau à Distance", Shield),
-  db("disable_mdns", "Désactiver mDNS local", Shield),
+  db("renew_ip", "Renouveler IP (release/renew)", Wifi, undefined,
+    "La connexion réseau est coupée quelques secondes. Si vous dépannez ce PC à distance, vous perdrez la main."),
+  db("set_dns_google", "DNS Google (8.8.8.8)", Wifi, undefined,
+    "Remplace les serveurs DNS de toutes les cartes actives. Les serveurs actuels ne sont pas mémorisés : le bouton « DNS automatique » remet ceux de la box."),
+  db("set_dns_cloudflare", "DNS Cloudflare (1.1.1.1)", Wifi, undefined,
+    "Remplace les serveurs DNS de toutes les cartes actives. Les serveurs actuels ne sont pas mémorisés : le bouton « DNS automatique » remet ceux de la box."),
+  db("reset_dns_auto", "DNS automatique (DHCP)", Wifi, undefined,
+    "Remet les serveurs DNS fournis par la box sur toutes les cartes actives. Des DNS fixes saisis à la main seront perdus."),
+  db("reset_winsock_only", "Reset Winsock seul", Wifi, undefined,
+    "Réinitialise le catalogue Winsock. Redémarrage nécessaire ; certains VPN ou antivirus devront être réinstallés."),
+  db("reset_tcpip_only", "Reset TCP/IP seul", Wifi, undefined,
+    "Réinitialise la pile TCP/IP : les adresses IP fixes et DNS saisis à la main sont perdus. Redémarrage nécessaire."),
+  db("winsock", "Reset Winsock + TCP/IP", Wifi, "debloat_reset_network",
+    "Réinitialise Winsock et TCP/IP : IP fixes et DNS manuels perdus, certains VPN à réinstaller. Redémarrage nécessaire."),
+  db("reset_firewall", "Reset Pare-feu", Shield, undefined,
+    "Supprime TOUTES les règles du pare-feu Windows ajoutées depuis l'installation (logiciels, jeux, partages). Non annulable."),
 ]);
 
 const perfBtns = ref<DebloatBtn[]>([
-  db("power", "Plan Haute Performance", Zap, "debloat_optimize_power"),
-  db("visual", "Réduire Effets Visuels", Zap, "debloat_disable_visual_effects"),
   db("trim", "Activer TRIM SSD", HardDrive, "debloat_enable_trim"),
-  db("wucache", "Vider Cache Windows Update", Trash2, "debloat_clear_wu_cache"),
-  db("evtlogs", "Vider Journaux Événements", FileX, "debloat_clear_event_logs"),
   db("empty_standby", "Compacter RAM des processus", Zap),
-  db("disable_search_index", "Désactiver Indexation", HardDrive),
-  db("disable_error_reporting", "Désactiver Rapport Erreurs", Shield),
-  db("boost_foreground", "Priorité Apps Foreground", Zap),
-  db("disable_auto_maintenance", "Désactiver Maintenance Auto", RefreshCw),
-  db("disable_bg_apps", "Apps Arrière-Plan OFF", Shield),
-  db("disable_start_animations", "Animations Menu OFF", Zap),
-  db("optimize_pagefile", "Fichier Échange Auto", HardDrive),
-  db("disable_hpet", "Optimiser Timer (Gaming)", Zap),
-  db("clean_old_shadows", "Supprimer Vieux Shadows", Trash2),
-  db("set_power_min_processor", "CPU Min 5% (anti-throttle)", Zap),
-  db("clear_prefetch", "Vider Prefetch", Trash2),
-  db("disable_feedback", "Arrêter Télémétrie CEIP", Shield),
-  db("disable_activity_history", "Désactiver Timeline", Shield),
-  db("disable_gamebar", "Overlay Gaming OFF", Shield),
+  db("optimize_pagefile", "Fichier Échange Auto", HardDrive, undefined,
+    "Repasse le fichier d'échange en gestion automatique par Windows. Une taille fixée à la main sera perdue."),
+  db("wucache", "Vider Cache Windows Update", Trash2, "debloat_clear_wu_cache",
+    "Arrête Windows Update, supprime les mises à jour téléchargées puis relance le service. Elles seront retéléchargées."),
+  db("clear_prefetch", "Vider Prefetch", Trash2, undefined,
+    "Supprime le cache Prefetch. Les prochains lancements de programmes seront plus lents le temps qu'il se reconstruise."),
+  db("evtlogs", "Vider Journaux Événements", FileX, "debloat_clear_event_logs",
+    "Efface TOUS les journaux d'événements Windows. Les traces de pannes, d'écrans bleus et de connexions sont perdues définitivement : à ne faire qu'après le diagnostic."),
+  db("clean_old_shadows", "Supprimer le plus ancien point de restauration", Trash2, undefined,
+    "Supprime définitivement le plus ancien point de restauration du disque C:. Non annulable."),
 ]);
+
+// --- Confirmation des actions qui ne s'annulent pas ---
+const confirmBtn = ref<DebloatBtn | null>(null);
+function askDebloat(btn: DebloatBtn) {
+  if (btn.confirm) confirmBtn.value = btn;
+  else void runDebloat(btn);
+}
+function confirmDebloat() {
+  const btn = confirmBtn.value;
+  confirmBtn.value = null;
+  if (btn) void runDebloat(btn);
+}
 
 async function runDebloat(btn: DebloatBtn) {
   btn.loading = true; btn.result = null;
   try {
     let res: DebloatResult | DebloatResult[];
-    if (btn.id === "bloatware") {
-      res = await invoke<DebloatResult[]>("debloat_remove_bloatware", { apps: [] });
-    } else if (btn.param) {
+    if (btn.param) {
       res = await invoke<DebloatResult>("debloat_run_extra", { action: btn.param });
     } else {
       res = await invoke<DebloatResult>(btn.cmd);
@@ -230,13 +217,7 @@ onMounted(loadActionHistory);
 
 <template>
   <div class="optimizations">
-    <!-- Banner -->
-    <DiagBanner
-      :icon="Rocket"
-      title="Optimisations Système"
-      desc="Nettoyage, débloatware, réseau, démarrage et mode turbo"
-      color="orange"
-    />
+    <PageHeader subtitle="Nettoyage, debloat, réseau, démarrage et mode turbo" />
 
     <!-- Onglets principaux -->
     <div class="main-tabs">
@@ -292,7 +273,7 @@ onMounted(loadActionHistory);
             <Trash2 :size="24" style="color: var(--danger)" />
           </div>
           <h3>Vider la corbeille</h3>
-          <p class="action-desc">Supprime definitivement les fichiers de la corbeille pour liberer de l'espace disque.</p>
+          <p class="action-desc">Supprime définitivement les fichiers de la corbeille pour libérer de l'espace disque.</p>
           <div v-if="recycleBin.done" class="action-result">
             <CheckCircle :size="14" style="color: var(--success)" />
             <span>{{ recycleBin.message }}</span>
@@ -305,7 +286,7 @@ onMounted(loadActionHistory);
             @click="emptyRecycleBin"
           >
             <Play :size="14" />
-            Executer
+            Exécuter
           </NButton>
         </div>
       </NCard>
@@ -317,7 +298,7 @@ onMounted(loadActionHistory);
             <FileX :size="24" style="color: var(--warning)" />
           </div>
           <h3>Nettoyer fichiers temp</h3>
-          <p class="action-desc">Supprime les fichiers temporaires du systeme et des applications (TEMP, cache, prefetch).</p>
+          <p class="action-desc">Supprime les fichiers temporaires du système et des applications (TEMP, cache, prefetch).</p>
           <div v-if="tempFiles.done" class="action-result">
             <CheckCircle :size="14" style="color: var(--success)" />
             <span>{{ tempFiles.message }}</span>
@@ -330,7 +311,7 @@ onMounted(loadActionHistory);
             @click="cleanTempFiles"
           >
             <Play :size="14" />
-            Executer
+            Exécuter
           </NButton>
         </div>
       </NCard>
@@ -355,7 +336,7 @@ onMounted(loadActionHistory);
             @click="runDiskCleanup"
           >
             <Play :size="14" />
-            Executer
+            Exécuter
           </NButton>
         </div>
       </NCard>
@@ -373,28 +354,7 @@ onMounted(loadActionHistory);
       Debloat Windows
     </div>
 
-    <!-- Debloat Windows -->
-    <NCard>
-      <template #header>
-        <div class="section-header">
-          <div class="section-icon-badge" style="background: linear-gradient(135deg, #8b5cf6, #6d28d9);">
-            <Shield :size="14" style="color:#fff" />
-          </div>
-          <span>Debloat Windows</span>
-        </div>
-      </template>
-      <div class="debloat-grid">
-        <div v-for="btn in debloatBtns" :key="btn.id" class="debloat-item">
-          <NButton variant="secondary" size="sm" :loading="btn.loading" @click="runDebloat(btn)">
-            <component :is="btn.icon" :size="13" /> {{ btn.label }}
-          </NButton>
-          <div v-if="btn.result" class="debloat-result" :class="btn.result.success ? 'res-ok' : 'res-err'">
-            <component :is="btn.result.success ? CheckCircle : AlertCircle" :size="12" />
-            <span>{{ btn.result.message }}</span>
-          </div>
-        </div>
-      </div>
-    </NCard>
+    <TweaksPanel />
 
     <!-- Section: Réseau -->
     <div class="diag-section-label">
@@ -414,7 +374,7 @@ onMounted(loadActionHistory);
       </template>
       <div class="debloat-grid">
         <div v-for="btn in networkBtns" :key="btn.id" class="debloat-item">
-          <NButton variant="secondary" size="sm" :loading="btn.loading" @click="runDebloat(btn)">
+          <NButton variant="secondary" size="sm" :loading="btn.loading" @click="askDebloat(btn)">
             <component :is="btn.icon" :size="13" /> {{ btn.label }}
           </NButton>
           <div v-if="btn.result" class="debloat-result" :class="btn.result.success ? 'res-ok' : 'res-err'">
@@ -443,7 +403,7 @@ onMounted(loadActionHistory);
       </template>
       <div class="debloat-grid">
         <div v-for="btn in perfBtns" :key="btn.id" class="debloat-item">
-          <NButton variant="secondary" size="sm" :loading="btn.loading" @click="runDebloat(btn)">
+          <NButton variant="secondary" size="sm" :loading="btn.loading" @click="askDebloat(btn)">
             <component :is="btn.icon" :size="13" /> {{ btn.label }}
           </NButton>
           <div v-if="btn.result" class="debloat-result" :class="btn.result.success ? 'res-ok' : 'res-err'">
@@ -459,6 +419,14 @@ onMounted(loadActionHistory);
       <Rocket :size="13" /> Programmes au Démarrage
     </div>
     <StartupProgramsCard />
+
+    <NModal :open="confirmBtn !== null" :title="confirmBtn?.label ?? ''" width="480px" @close="confirmBtn = null">
+      <p class="confirm-text">{{ confirmBtn?.confirm }}</p>
+      <div class="confirm-actions">
+        <NButton variant="ghost" size="sm" @click="confirmBtn = null">Annuler</NButton>
+        <NButton variant="danger" size="sm" @click="confirmDebloat">Confirmer</NButton>
+      </div>
+    </NModal>
 
     </template><!-- end optimizations tab -->
   </div>
@@ -748,6 +716,8 @@ onMounted(loadActionHistory);
 /* Debloat */
 .debloat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 .debloat-item { display: flex; flex-direction: column; gap: 4px; }
+.confirm-text { font-size: 13px; color: var(--text-primary); line-height: 1.5; margin: 0 0 14px; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .debloat-result { display: flex; align-items: center; gap: 5px; font-size: 11px; padding: 3px 8px; border-radius: var(--radius-sm); }
 .res-ok { color: var(--success); background: var(--success-muted); }
 .res-err { color: var(--danger); background: var(--danger-muted); }

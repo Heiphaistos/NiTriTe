@@ -13,8 +13,14 @@ pub struct DiskSmartInfo {
     pub serial: String,
     pub size_gb: f64,
     pub media_type: String,      // "SSD" | "HDD" | "SCM" | "Unspecified"
+    /// Usure en % CONSOMMÉ (0 = neuf), telle que renvoyée par Windows.
     pub wear_level: Option<u32>,
+    /// Attribut SMART 5 réel. `None` si le disque ne l'expose pas (NVMe, USB).
     pub reallocated_sectors: Option<u32>,
+    /// Secteurs en attente de réallocation (attribut SMART 197).
+    pub pending_sectors: Option<u32>,
+    /// Total des erreurs de lecture compté par Windows.
+    pub read_errors_total: Option<u64>,
     /// "USB", "NVMe", "SATA", "RAID"… (Get-PhysicalDisk BusType)
     pub bus_type: String,
     /// Clé USB / carte mémoire (Win32_DiskDrive « Removable Media ») — un
@@ -46,7 +52,7 @@ pub struct PartitionDetail {
 // ── SMART via Get-PhysicalDisk + Get-StorageReliabilityCounter ─────────────────
 
 pub fn get_disks_smart() -> Vec<DiskSmartInfo> {
-    let ps = r#"
+    let ps = &format!("{}{}", crate::system::smart_attr::PS_SMART_MAP, r#"
 try {
     $result = @()
     $removable = @{}
@@ -67,7 +73,8 @@ try {
             size_gb             = [math]::Round([double]$d.Size / 1GB, 1)
             media_type          = [string]$d.MediaType
             wear_level          = if ($smart -and $smart.Wear          -ne $null) { [int]$smart.Wear          } else { $null }
-            reallocated_sectors = if ($smart -and $smart.ReadErrorsTotal -ne $null) { [int]$smart.ReadErrorsTotal } else { $null }
+            read_errors_total   = if ($smart -and $smart.ReadErrorsTotal -ne $null) { [string]$smart.ReadErrorsTotal } else { $null }
+            smart_hex           = if ($__smart.ContainsKey([int]$d.DeviceId)) { [string]$__smart[[int]$d.DeviceId] } else { '' }
             bus_type            = [string]$d.BusType
             is_removable        = [bool]$removable[[int]$d.DeviceId]
         }
@@ -76,7 +83,7 @@ try {
     elseif ($result.Count -eq 1) { Write-Output "[$($result | ConvertTo-Json -Compress -Depth 2)]" }
     else { $result | ConvertTo-Json -Compress -Depth 2 }
 } catch { Write-Output '[]' }
-"#;
+"#);
 
     run_ps(ps)
         .and_then(|t| {
@@ -86,6 +93,7 @@ try {
             serde_json::from_str::<Vec<serde_json::Value>>(&j).ok()
         })
         .map(|vals| vals.into_iter().map(|v| {
+            let ata = crate::system::smart_attr::parse_hex(v["smart_hex"].as_str().unwrap_or(""));
             DiskSmartInfo {
                 disk_index:          v["disk_index"].as_u64().unwrap_or(0) as u32,
                 label:               v["label"].as_str().unwrap_or("Disque").to_string(),
@@ -94,9 +102,12 @@ try {
                 power_on_hours:      v["power_on_hours"].as_u64().map(|x| x as u32),
                 serial:              v["serial"].as_str().unwrap_or("").to_string(),
                 size_gb:             v["size_gb"].as_f64().unwrap_or(0.0),
-                media_type:          v["media_type"].as_str().unwrap_or("HDD").to_string(),
+                // « Unspecified » (disque USB, RAID…) reste vide : pas de « HDD » supposé.
+                media_type:          v["media_type"].as_str().filter(|t| *t != "Unspecified").unwrap_or("").to_string(),
                 wear_level:          v["wear_level"].as_u64().map(|x| x as u32),
-                reallocated_sectors: v["reallocated_sectors"].as_u64().map(|x| x as u32),
+                reallocated_sectors: ata.reallocated.map(|x| x.min(u32::MAX as u64) as u32),
+                pending_sectors:     ata.pending.map(|x| x.min(u32::MAX as u64) as u32),
+                read_errors_total:   v["read_errors_total"].as_str().and_then(|x| x.parse().ok()),
                 bus_type:            v["bus_type"].as_str().unwrap_or("").to_string(),
                 is_removable:        v["is_removable"].as_bool().unwrap_or(false),
             }
@@ -213,9 +224,13 @@ fn disk_identity_guard(disk_index: u32, expected: &Option<String>) -> String {
 
 pub fn format_partition(letter: String, fs: String, label: String, expected_disk_id: Option<String>) -> Result<String, String> {
     let clean = letter.trim().trim_end_matches(':').to_uppercase();
-    // Bloquer C: et toute lettre de plus d'un caractère (invalide)
-    if clean == "C" || clean.len() != 1 || !clean.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false) {
-        return Err("Lettre de lecteur invalide ou formatage du lecteur système interdit.".into());
+    if clean.len() != 1 || !clean.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false) {
+        return Err("Lettre de lecteur invalide.".into());
+    }
+    // Lecteurs jamais formatables : celui de Windows (pas toujours C:) et celui
+    // d'où NiTriTe s'exécute (clé USB du technicien en version portable).
+    if let Some(reason) = protected_letter_reason(&clean) {
+        return Err(format!("Formatage interdit : le lecteur {clean}: est {reason}."));
     }
     // Valider le système de fichiers (case-insensitive) et normaliser vers la forme canonique PowerShell
     let fs_canonical = match fs.to_uppercase().as_str() {
@@ -240,13 +255,15 @@ pub fn format_partition(letter: String, fs: String, label: String, expected_disk
     Write-Output "ERR:le lecteur {letter}: n'est plus sur le disque affiché (disque débranché ou lettre réattribuée), actualisez la liste"; exit
   }}
   if ($p.IsSystem -or $p.IsBoot) {{ Write-Output 'SYSTEM'; exit }}
+  # -or et -and ont la même priorité en PowerShell (évaluation de gauche à
+  # droite) : sans parenthèses, les types System/Recovery n'étaient refusés que
+  # si la partition était aussi active et de moins de 1 Go.
+  $t = [string]$p.Type
+  if ($t -in @('System','Reserved','Recovery') -or [string]$p.GptType -eq '{{de94bba4-06d1-4d40-a16a-bfd50179d6ac}}') {{ Write-Output 'SYSTEM'; exit }}
   $vol = $p | Get-Volume -ErrorAction SilentlyContinue
-  if ($vol) {{
-    $t = [string]$p.Type
-    if ($t -eq 'System' -or $t -eq 'Recovery' -or $vol.FileSystem -eq 'FAT32' -and $vol.Size -lt 1GB -and $p.IsActive) {{
-      Write-Output 'SYSTEM'; exit
-    }}
-  }}
+  if ($vol -and ($vol.FileSystem -eq 'FAT32') -and ($vol.Size -lt 1GB) -and $p.IsActive) {{ Write-Output 'SYSTEM'; exit }}
+  # Fichier d'échange présent sur ce volume : Windows s'en sert en ce moment.
+  if (Get-CimInstance Win32_PageFileUsage -ErrorAction SilentlyContinue | Where-Object {{ ([string]$_.Name).StartsWith('{letter}:', [System.StringComparison]::OrdinalIgnoreCase) }}) {{ Write-Output 'PAGEFILE'; exit }}
   Write-Output 'OK'
 }} catch {{ Write-Output "ERR:$($_.Exception.Message)" }}"#,
         letter = clean
@@ -256,6 +273,12 @@ pub fn format_partition(letter: String, fs: String, label: String, expected_disk
     if guard == "SYSTEM" {
         return Err(format!(
             "Formatage interdit : le lecteur {}:\\ est une partition système, boot, EFI ou Recovery.",
+            clean
+        ));
+    }
+    if guard == "PAGEFILE" {
+        return Err(format!(
+            "Formatage interdit : le lecteur {}:\\ contient le fichier d'échange de Windows (pagefile) en cours d'utilisation.",
             clean
         ));
     }
@@ -309,9 +332,43 @@ fn delete_partition_script(disk_index: u32, part_index: u32, expected_disk_id: &
         r#"{guard}$p = Get-Partition -DiskNumber {di} -PartitionNumber {pi} -ErrorAction Stop
 if ($p.IsSystem -or $p.IsBoot) {{ throw 'Suppression interdite : partition système ou de démarrage.' }}
 if ([string]$p.Type -in @('System','Reserved','Recovery') -or [string]$p.GptType -eq '{{de94bba4-06d1-4d40-a16a-bfd50179d6ac}}') {{ throw "Suppression interdite : partition $($p.Type) (EFI, MSR ou récupération Windows)." }}
+if ($p.DriveLetter -and ('{protected}' -split ',') -contains ([string]$p.DriveLetter).ToUpperInvariant()) {{ throw "Suppression interdite : le lecteur $($p.DriveLetter): est celui de Windows ou celui d'où NiTriTe s'exécute." }}
 Remove-Partition -DiskNumber {di} -PartitionNumber {pi} -Confirm:$false -ErrorAction Stop; 'OK'"#,
-        guard = disk_identity_guard(disk_index, expected_disk_id), di = disk_index, pi = part_index
+        guard = disk_identity_guard(disk_index, expected_disk_id), di = disk_index, pi = part_index,
+        protected = protected_letters().into_iter().map(String::from).collect::<Vec<_>>().join(",")
     )
+}
+
+/// Lettres de lecteur à ne jamais formater ni supprimer : lecteur de Windows
+/// (`%SystemDrive%`, pas forcément C:) et lecteur d'où tourne NiTriTe.
+fn protected_letters() -> Vec<char> {
+    let mut v = Vec::new();
+    let mut push = |s: &str| {
+        if let Some(c) = crate::system::safe_copy::drive_letter(s) {
+            if !v.contains(&c) {
+                v.push(c);
+            }
+        }
+    };
+    push(&std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()));
+    if let Ok(exe) = std::env::current_exe() {
+        push(&exe.to_string_lossy());
+    }
+    v
+}
+
+/// Raison pour laquelle `letter` est protégée, sinon `None`.
+fn protected_letter_reason(letter: &str) -> Option<&'static str> {
+    let c = letter.chars().next()?.to_ascii_uppercase();
+    let sys = crate::system::safe_copy::drive_letter(&std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()));
+    if sys == Some(c) {
+        return Some("le lecteur de Windows");
+    }
+    let exe = std::env::current_exe().ok().and_then(|e| crate::system::safe_copy::drive_letter(&e.to_string_lossy()));
+    if exe == Some(c) {
+        return Some("celui d'où NiTriTe s'exécute");
+    }
+    None
 }
 
 pub fn delete_partition(disk_index: u32, part_index: u32, expected_disk_id: Option<String>) -> Result<String, String> {
@@ -361,9 +418,17 @@ pub fn resize_partition_ps(disk_index: u32, part_index: u32, new_size_mb: u64, e
     if new_size_mb == 0 {
         return Err("Taille invalide (0 MB).".into());
     }
+    // La taille demandée est comparée aux limites réelles AVANT d'agir : un
+    // rétrécissement sous l'espace occupé ou un agrandissement au-delà de
+    // l'espace libre contigu est refusé avec les bornes exactes.
     let ps = format!(
-        r#"{}Resize-Partition -DiskNumber {} -PartitionNumber {} -Size {}MB -Confirm:$false -ErrorAction Stop; 'OK'"#,
-        disk_identity_guard(disk_index, &expected_disk_id), disk_index, part_index, new_size_mb
+        r#"{guard}$p = Get-Partition -DiskNumber {di} -PartitionNumber {pi} -ErrorAction Stop
+if ([string]$p.Type -in @('System','Reserved','Recovery')) {{ throw "Redimensionnement interdit : partition $($p.Type) (EFI, MSR ou récupération Windows)." }}
+$lim = Get-PartitionSupportedSize -DiskNumber {di} -PartitionNumber {pi} -ErrorAction Stop
+$want = [uint64]{mb} * 1MB
+if ($want -lt $lim.SizeMin -or $want -gt $lim.SizeMax) {{ throw "Taille refusée : {mb} Mo est hors des limites de cette partition (minimum $([math]::Ceiling($lim.SizeMin / 1MB)) Mo, maximum $([math]::Floor($lim.SizeMax / 1MB)) Mo)." }}
+Resize-Partition -DiskNumber {di} -PartitionNumber {pi} -Size $want -Confirm:$false -ErrorAction Stop; 'OK'"#,
+        guard = disk_identity_guard(disk_index, &expected_disk_id), di = disk_index, pi = part_index, mb = new_size_mb
     );
     run_ps_cmd(&ps, TIMEOUT_RESIZE)
 }
@@ -500,19 +565,29 @@ pub fn scan_lost_partitions(disk_index: u32) -> Vec<LostPartition> {
 $OutputEncoding = [System.Text.Encoding]::UTF8; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 try {{
     $disk = Get-Disk -Number {di} -ErrorAction Stop
-    $parts = @(Get-Partition -DiskNumber {di} -ErrorAction SilentlyContinue)
-    $allocated = 0
-    foreach ($p in $parts) {{ $allocated += [long]$p.Size }}
-    $free = [long]$disk.Size - $allocated
+    $parts = @(Get-Partition -DiskNumber {di} -ErrorAction SilentlyContinue | Sort-Object Offset)
     $result = @()
-    if ($free -gt 10MB) {{
-        $result += @{{
-            disk_index   = [int]{di}
-            offset_bytes = [string]$allocated
-            size_bytes   = [string]$free
-            signature    = 'UNALLOCATED'
-            fs_hint      = 'Espace non alloué'
-            description  = "Région non allouée de $([math]::Round($free / 1GB, 1)) GB détectée"
+    # Zones non allouées réelles : trous entre les partitions (triées par
+    # position) et après la dernière. L'ancien calcul donnait comme position
+    # la somme des tailles des partitions, qui ne correspond à rien sur le disque.
+    $cursor = [long]0
+    $gaps = @()
+    foreach ($p in $parts) {{
+        if ([long]$p.Offset -gt $cursor) {{ $gaps += ,@($cursor, ([long]$p.Offset - $cursor)) }}
+        $end = [long]$p.Offset + [long]$p.Size
+        if ($end -gt $cursor) {{ $cursor = $end }}
+    }}
+    if ([long]$disk.Size -gt $cursor) {{ $gaps += ,@($cursor, ([long]$disk.Size - $cursor)) }}
+    foreach ($g in $gaps) {{
+        if ($g[1] -gt 10MB) {{
+            $result += @{{
+                disk_index   = [int]{di}
+                offset_bytes = [string]$g[0]
+                size_bytes   = [string]$g[1]
+                signature    = 'UNALLOCATED'
+                fs_hint      = 'Espace non alloué'
+                description  = "Zone non allouée de $([math]::Round($g[1] / 1GB, 2)) Go à partir de $([math]::Round($g[0] / 1GB, 2)) Go"
+            }}
         }}
     }}
     # Cherche partitions cachées via Get-Disk PartitionStyle
@@ -599,6 +674,17 @@ mod tests {
         assert!(g.contains(r"'USBSTOR\DISK''X'"), "apostrophe doublée : {g}");
         // Sans identifiant attendu, le test PS `'' -ne ''` est faux : pas de refus.
         assert!(disk_identity_guard(0, &None).contains("if ('' -ne ''"));
+    }
+
+    #[test]
+    fn protected_letters_include_system_and_app_drive() {
+        let v = protected_letters();
+        assert!(!v.is_empty());
+        let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let c = sys.chars().next().unwrap().to_ascii_uppercase();
+        assert!(v.contains(&c));
+        assert!(protected_letter_reason(&c.to_string()).is_some());
+        assert!(delete_partition_script(1, 2, &None).contains("-split ','"));
     }
 
     #[test]

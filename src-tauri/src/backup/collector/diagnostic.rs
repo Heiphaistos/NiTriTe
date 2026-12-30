@@ -51,6 +51,7 @@ pub fn run_scan_blocking() -> ScanResult {
     if let Ok(Some(bat)) = get_battery_extended() {
         r.battery_present = true;
         r.battery_health = bat.health_percent;
+        r.battery_cycles = bat.cycle_count;
     }
 
     // Système (CPU, RAM, OS, uptime)
@@ -124,6 +125,8 @@ pub fn run_scan_blocking() -> ScanResult {
     r.office_product_key = sup.office_product_key;
     r.office_name = sup.office_name;
     r.bitlocker_volumes = sup.bitlocker_volumes;
+    r.bitlocker_error = sup.bitlocker_error;
+    r.bitlocker_checked = sup.bitlocker_checked;
     r.motherboard = sup.motherboard;
     r.ram_detail = sup.ram_detail;
     r.ram_slots = sup.ram_slots;

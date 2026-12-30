@@ -100,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
 defineOptions({ name: "WinPEModePage" });
 import { ref, onMounted } from "vue";
 import { invoke } from "@/utils/invoke";
@@ -128,7 +129,7 @@ const winInstalls = ref<WindowsInstall[]>([]);
 const selectedInstall = ref<WindowsInstall | null>(null);
 const sfcWindowsDir = ref("C:\\Windows");
 const results = ref<RepairResult[]>([]);
-const activeTab = ref("repair");
+const activeTab = usePageTab<string>(["repair", "accounts", "network", "disk", "system", "registry", "tools"], "repair");
 
 const tabs = [
   { id: "repair",   label: "Réparation",  icon: Wrench },

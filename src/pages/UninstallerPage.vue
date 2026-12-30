@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "UninstallerPage" });
 import { ref, computed, onMounted, defineAsyncComponent } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { csvCell } from "@/composables/useExportData";
 import { invoke, invokeRaw } from "@/utils/invoke";
 import type { CommandResult } from "@/types/diagnostic";
-import DiagBanner from "@/components/ui/DiagBanner.vue";
 import NButton from "@/components/ui/NButton.vue";
 const DllScannerTab = defineAsyncComponent(() => import("@/components/uninstaller/DllScannerTab.vue"));
 import NProgress from "@/components/ui/NProgress.vue";
@@ -19,7 +20,7 @@ import {
   ExternalLink, Lightbulb, Library,
 } from "lucide-vue-next";
 
-const mainTab = ref<'apps' | 'dll'>('apps');
+const mainTab = usePageTab<"apps" | "dll">(["apps", "dll"], "apps");
 
 const notify = useNotificationStore();
 
@@ -439,8 +440,7 @@ onMounted(loadApps);
 
 <template>
   <div class="uninstaller-page">
-    <DiagBanner :icon="Trash2" title="Désinstallateur Propre"
-      desc="Désinstallation silencieuse automatique — registre nettoyé, fichiers purgés" color="red" />
+    <PageHeader subtitle="Désinstallation silencieuse, registre nettoyé, fichiers purgés" />
 
     <!-- ═══ Sélecteur d'onglet principal ═══ -->
     <div class="main-tabs">

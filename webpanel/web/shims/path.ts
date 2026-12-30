@@ -24,4 +24,12 @@ export async function desktopDir(): Promise<string> {
   return join(await homeDir(), "Desktop");
 }
 
+export async function localDataDir(): Promise<string> {
+  return join(await homeDir(), "AppData", "Local");
+}
+
+export async function dataDir(): Promise<string> {
+  return join(await homeDir(), "AppData", "Roaming");
+}
+
 export const sep = () => "\\";

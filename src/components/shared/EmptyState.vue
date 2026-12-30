@@ -6,8 +6,8 @@ const props = withDefaults(defineProps<{
   description?: string;
   variant?: "empty" | "search" | "construction" | "error";
 }>(), {
-  title: "Rien a afficher",
-  description: "Aucun element trouve",
+  title: "Rien à afficher",
+  description: "Aucun élément trouvé",
   variant: "empty",
 });
 

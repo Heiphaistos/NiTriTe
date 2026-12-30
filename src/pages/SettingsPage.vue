@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import UiModelPicker from "@/components/shared/UiModelPicker.vue";
 import { ref, computed, onMounted, type Component } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
@@ -6,7 +9,6 @@ import type { AppConfig } from "@/types/diagnostic";
 import NButton from "@/components/ui/NButton.vue";
 import NInput from "@/components/ui/NInput.vue";
 import NToggle from "@/components/ui/NToggle.vue";
-import DiagBanner from "@/components/ui/DiagBanner.vue";
 import { useAppStore } from "@/stores/app";
 import { themeGallery, totalThemeCount, isLightColor } from "@/utils/themeCatalog";
 import { PERF_MODE_LABELS, PERF_MODE_DESCRIPTIONS, type PerfMode } from "@/utils/perfProfile";
@@ -27,7 +29,7 @@ const aiStore  = useAiStore();
 
 // ── État onglets ─────────────────────────────────────────────
 type Tab = "interface" | "performance" | "notifications" | "ai" | "export" | "about";
-const activeTab = ref<Tab>("interface");
+const activeTab = usePageTab<Tab>(["interface", "performance", "notifications", "ai", "export", "about"], "interface");
 const appVersion = __APP_VERSION__;
 
 // ── Mise à jour manuelle (le démarrage la vérifie déjà en silence) ──
@@ -248,7 +250,7 @@ const tabs: { id: Tab; label: string; icon: Component }[] = [
 
 <template>
   <div class="settings-page">
-    <DiagBanner :icon="Settings" title="Paramètres" desc="Interface, performance, IA et exports" color="indigo" />
+    <PageHeader subtitle="Interface, performance, IA et exports" />
 
     <div class="settings-layout">
       <!-- Sidebar onglets -->
@@ -602,9 +604,7 @@ const tabs: { id: Tab; label: string; icon: Component }[] = [
             <div class="about-badge">v{{ appVersion }} — BETA</div>
             <p class="about-name">Nitrite 2.0</p>
             <p class="about-sub">Outil de diagnostic et maintenance Windows</p>
-            <div class="about-beta-notice">
-              Application en version bêta — des bugs peuvent survenir.
-            </div>
+            <NNotice tone="warning">Application en version bêta — des bugs peuvent survenir.</NNotice>
             <div class="btn-group">
               <button class="size-btn" :disabled="majEnCours" @click="verifierMaj">
                 {{ majEnCours ? "Vérification…" : "Vérifier les mises à jour" }}

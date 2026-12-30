@@ -1,8 +1,5 @@
 use crate::utils::ps::PsEsc;
 use serde::Serialize;
-use tauri::Emitter;
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
 
 use super::run_ps;
 use super::shadow_vss::BatchRestoreResult;
@@ -121,150 +118,164 @@ pub fn open_in_explorer(path: String) -> Result<(), String> {
     { let _ = path; Err("Non supporté hors Windows".into()) }
 }
 
+/// Vérifications avant toute récupération (testables sans disque). Renvoie le
+/// message de refus, ou `Ok(())`.
+///
+/// - destination absolue obligatoire ;
+/// - la destination ne doit être ni un élément sélectionné ni à l'intérieur
+///   de l'un d'eux (copie récursive sans fin), et aucun élément sélectionné ne
+///   doit contenir la destination ;
+/// - en mode sécurisé (disque défaillant), la destination doit être sur un
+///   autre lecteur : écrire sur un disque en panne détruit ce qui reste à lire.
+pub(crate) fn check_recovery_request(files: &[String], target_folder: &str, safe_mode: bool) -> Result<(), String> {
+    use crate::system::safe_copy::{drive_letter, is_inside};
+    use std::path::Path;
+
+    let target = target_folder.trim();
+    if target.is_empty() {
+        return Err("Aucun dossier de destination choisi.".into());
+    }
+    let target_drive = drive_letter(target);
+    if target_drive.is_none() && !target.starts_with(r"\\") {
+        return Err(format!("Destination invalide : « {target} » n'est pas un chemin complet (ex. E:\\Récupération)."));
+    }
+    for f in files {
+        if is_inside(Path::new(target), Path::new(f)) {
+            return Err(format!(
+                "Destination refusée : « {target} » se trouve dans l'élément à récupérer « {f} ». Choisissez un dossier situé ailleurs."
+            ));
+        }
+        if safe_mode {
+            if let (Some(a), Some(b)) = (drive_letter(f), target_drive) {
+                if a == b {
+                    return Err(format!(
+                        "Destination refusée : en mode sécurisé, les fichiers récupérés ne doivent pas être écrits sur le lecteur {a}: d'où ils sont lus (un disque défaillant peut perdre d'autres données à chaque écriture). Choisissez un autre disque."
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Récupère des fichiers/dossiers depuis un disque vers une destination.
-/// safe_mode=true : lecture par chunks 64 KB (style ddrescue).
+///
+/// Copie native avec progression à l'octet, pause, reprise et arrêt (voir
+/// `safe_copy`). `safe_mode` : les blocs illisibles sont remplacés par des
+/// zéros et comptés au lieu de faire échouer le fichier entier — y compris à
+/// l'intérieur des dossiers, ce que robocopy ne savait pas faire.
 pub fn recover_files_safe(
     files: Vec<String>,
     target_folder: String,
     safe_mode: bool,
-    window: &tauri::Window,
+    app: &tauri::AppHandle,
 ) -> BatchRestoreResult {
-    use std::path::Path;
+    copy_selection_job(app, "Récupération", files, target_folder, safe_mode, safe_mode)
+}
+
+/// Copie une sélection vers `target_folder` sous le contrôle d'une opération
+/// suivie. `same_drive_forbidden` applique la règle « pas d'écriture sur le
+/// lecteur lu » ; `salvage` active la lecture tolérante aux blocs défectueux.
+pub(crate) fn copy_selection_job(
+    app: &tauri::AppHandle,
+    verb: &str,
+    files: Vec<String>,
+    target_folder: String,
+    same_drive_forbidden: bool,
+    salvage: bool,
+) -> BatchRestoreResult {
+    use crate::system::safe_copy::{self, CopyMode, TreeStats};
+    use std::path::{Path, PathBuf};
+
+    let refuse = |message: String, failed: usize| BatchRestoreResult {
+        success: false, restored_count: 0, failed_count: failed, message,
+        cancelled: false, bytes_copied: 0, bytes_unreadable: 0, details: vec![],
+    };
+
     let total = files.len();
     if total == 0 {
-        return BatchRestoreResult { success: false, restored_count: 0, failed_count: 0, message: "Aucun fichier sélectionné".into() };
+        return refuse("Aucun fichier sélectionné".into(), 0);
     }
-    if let Err(e) = std::fs::create_dir_all(&target_folder) {
-        return BatchRestoreResult { success: false, restored_count: 0, failed_count: total, message: format!("Impossible de créer la destination: {}", e) };
+    if let Err(msg) = check_recovery_request(&files, &target_folder, same_drive_forbidden) {
+        return refuse(msg, total);
     }
-    let mut ok = 0usize;
-    let mut fail = 0usize;
-    let mut notices: Vec<String> = Vec::new();
+    let target = PathBuf::from(target_folder.trim());
 
-    for (i, src) in files.iter().enumerate() {
-        let name = Path::new(src).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let pct = ((i as f32 / total as f32) * 90.0) as u32 + 5;
-        let _ = window.emit("recover-disk-progress", serde_json::json!({
-            "percent": pct,
-            "message": format!("({}/{}) {}", i + 1, total, name)
-        }));
+    let job = crate::system::jobs::start(app, "recovery", &format!("{verb} vers {}", target.display()), true);
+    job.set_message("Calcul de la taille à copier…");
+    safe_copy::enable_backup_privilege();
 
-        let is_dir = Path::new(src).is_dir();
-        let dst = format!("{}\\{}", target_folder.trim_end_matches('\\'), name);
+    let sources: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+    let (total_bytes, total_files) = safe_copy::measure(&sources);
+    job.set_total_bytes(total_bytes);
+    job.set_total_items(total_files);
 
-        if is_dir {
-            #[cfg(target_os = "windows")]
-            {
-                let (retry, wait) = if safe_mode { ("0", "0") } else { ("3", "5") };
-                let status = std::process::Command::new("robocopy")
-                    .args([src.as_str(), &dst, "/E", &format!("/R:{retry}"), &format!("/W:{wait}"),
-                           "/B", "/COPYALL", "/XJ", "/NP", "/NFL", "/NDL", "/NJH", "/NJS"])
-                    .creation_flags(0x08000000).status();
-                match status {
-                    Ok(s) if s.code().map(|c| c < 8).unwrap_or(false) => { ok += 1; }
-                    Ok(s) => {
-                        let code = s.code().unwrap_or(-1);
-                        if code == 8 { ok += 1; notices.push(format!("{}: quelques fichiers inaccessibles ignorés", name)); }
-                        else { fail += 1; notices.push(format!("{}: robocopy code {}", name, code)); }
-                    }
-                    Err(e) => { fail += 1; notices.push(format!("{}: {}", name, e)); }
-                }
-            }
-            #[cfg(not(target_os = "windows"))]
-            { fail += 1; notices.push(format!("{}: plateforme non supportée", name)); }
-        } else if safe_mode {
-            // Mode ddrescue : lecture par chunks 64 KB, zéros sur mauvais secteurs
-            let ps = format!(r#"
-$src = '{src}'
-$dst = '{dst}'
-try {{
-    $dstDir = Split-Path $dst -Parent
-    if (-not (Test-Path $dstDir)) {{ New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }}
-    $chunkSize = 65536
-    $totalLen = (Get-Item -LiteralPath $src).Length
-    $fs = [System.IO.File]::Open($src, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
-    $fd = [System.IO.File]::Open($dst, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
-    $buf   = New-Object byte[] $chunkSize
-    $zeros = New-Object byte[] $chunkSize
-    $recovered = [long]0
-    $skipped   = [long]0
-    # Borne sur la taille source : sur un secteur vraiment mort, le Seek de
-    # contournement ci-dessous peut lui-même échouer silencieusement sans faire
-    # avancer le flux — Read() relance alors indéfiniment la même exception à la
-    # même position et la boucle (auparavant while($true) sans limite) ne se
-    # termine jamais, remplissant la destination de zéros à l'infini. Le mode
-    # sécurisé existe précisément pour les disques en train de mourir : cette
-    # panne de Seek est un scénario réaliste, pas hypothétique.
-    while (($recovered + $skipped) -lt $totalLen) {{
-        $read = 0
-        try {{
-            $read = $fs.Read($buf, 0, $chunkSize)
-            if ($read -eq 0) {{ break }}
-            $fd.Write($buf, 0, $read)
-            $recovered += $read
-        }} catch {{
-            $fd.Write($zeros, 0, $chunkSize)
-            $skipped += $chunkSize
-            try {{ [void]$fs.Seek($chunkSize, [System.IO.SeekOrigin]::Current) }} catch {{}}
-        }}
-    }}
-    $fs.Close(); $fd.Close()
-    Write-Output "OK:$recovered`:$skipped"
-}} catch {{
-    try {{ if ($fs) {{ $fs.Close() }} }} catch {{}}
-    try {{ if ($fd) {{ $fd.Close() }} }} catch {{}}
-    Write-Output "ERR:$($_.Exception.Message)"
-}}
-"#,
-                src = src.ps_esc(),
-                dst = dst.ps_esc()
+    if let Err(e) = std::fs::create_dir_all(&target) {
+        let msg = format!("Impossible de créer la destination : {e}");
+        job.fail(msg.clone());
+        return refuse(msg, total);
+    }
+    // Espace libre vérifié AVANT de commencer : une destination pleine en
+    // cours de route laisse une récupération à moitié faite.
+    if let Some(free) = safe_copy::free_space(&target) {
+        if free < total_bytes {
+            let msg = format!(
+                "Espace insuffisant sur la destination : {:.2} Go libres pour {:.2} Go à copier.",
+                free as f64 / 1_073_741_824.0, total_bytes as f64 / 1_073_741_824.0
             );
-            match run_ps(&ps) {
-                Some(t) => {
-                    let t = t.trim();
-                    if let Some(rest) = t.strip_prefix("OK:") {
-                        let parts: Vec<&str> = rest.splitn(2, ':').collect();
-                        let skipped: u64 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-                        ok += 1;
-                        if skipped > 0 {
-                            notices.push(format!("{}: {} Ko de secteurs défaillants (remplacés par zéros)", name, skipped / 1024));
-                        }
-                    } else {
-                        fail += 1;
-                        notices.push(format!("{}: {}", name, t.trim_start_matches("ERR:")));
-                    }
-                }
-                None => { fail += 1; notices.push(format!("{}: erreur PowerShell", name)); }
-            }
-        } else {
-            // Mode normal : copie directe
-            let ps = format!(r#"
-try {{
-    $dstDir = Split-Path '{}' -Parent
-    if (-not (Test-Path $dstDir)) {{ New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }}
-    [System.IO.File]::Copy('{}', '{}', $true)
-    Write-Output 'OK'
-}} catch {{ Write-Output "ERR:$($_.Exception.Message)" }}
-"#, dst.ps_esc(), src.ps_esc(), dst.ps_esc());
-            match run_ps(&ps) {
-                Some(t) if t.trim() == "OK" => { ok += 1; }
-                Some(t) => { fail += 1; notices.push(format!("{}: {}", name, t.trim().trim_start_matches("ERR:"))); }
-                None => { fail += 1; notices.push(format!("{}: erreur PowerShell", name)); }
-            }
+            job.fail(msg.clone());
+            return refuse(msg, total);
         }
     }
-    let _ = window.emit("recover-disk-progress", serde_json::json!({
-        "percent": 100,
-        "message": format!("{}/{} éléments récupérés", ok, total)
-    }));
-    let msg = if notices.is_empty() {
-        format!("{} élément(s) récupéré(s) avec succès dans «{}»", ok, target_folder)
-    } else if fail == 0 {
-        format!("{} récupéré(s) — {} avertissement(s): {}", ok, notices.len(), notices[..notices.len().min(3)].join("; "))
-    } else {
-        format!("{} récupéré(s), {} échec(s): {}", ok, fail, notices[..notices.len().min(3)].join("; "))
-    };
-    BatchRestoreResult { success: ok > 0, restored_count: ok, failed_count: fail, message: msg }
+
+    let mode = if salvage { CopyMode::Salvage } else { CopyMode::Normal };
+    let mut stats = TreeStats::default();
+    let mut cancelled = false;
+    for src in &sources {
+        if safe_copy::copy_into(Path::new(src), &target, mode, &job, &mut stats).is_err() {
+            cancelled = true;
+            break;
+        }
+    }
+
+    let recovered = (stats.files_ok + stats.files_skipped_identical + stats.files_partial) as usize;
+    let failed = stats.files_failed as usize;
+    let message = summarize(&stats, &target.display().to_string(), cancelled);
+    let success = !cancelled && recovered > 0;
+    job.finish_with(success, message.clone());
+
+    BatchRestoreResult {
+        success,
+        restored_count: recovered,
+        failed_count: failed,
+        message,
+        cancelled,
+        bytes_copied: stats.bytes_read,
+        bytes_unreadable: stats.bytes_unreadable,
+        details: stats.errors,
+    }
+}
+
+/// Phrase de bilan : uniquement des nombres mesurés pendant la copie.
+fn summarize(stats: &crate::system::safe_copy::TreeStats, target: &str, cancelled: bool) -> String {
+    let mut parts = Vec::new();
+    if cancelled {
+        parts.push("Opération arrêtée avant la fin".to_string());
+    }
+    parts.push(format!("{} fichier(s) copié(s) dans « {} »", stats.files_ok + stats.files_partial, target));
+    if stats.files_skipped_identical > 0 {
+        parts.push(format!("{} déjà présent(s) et identique(s), non recopié(s)", stats.files_skipped_identical));
+    }
+    if stats.files_partial > 0 {
+        parts.push(format!(
+            "{} fichier(s) incomplet(s) : {} Ko illisibles remplacés par des zéros",
+            stats.files_partial, stats.bytes_unreadable.div_ceil(1024)
+        ));
+    }
+    if stats.files_failed > 0 {
+        parts.push(format!("{} échec(s)", stats.files_failed));
+    }
+    parts.join(" — ")
 }
 
 #[cfg(test)]
@@ -284,5 +295,18 @@ mod tests {
         assert_eq!(entries.len(), 2, "{entries:?}");
         assert!(entries.iter().any(|e| e.is_dir));
         assert!(entries.iter().any(|e| !e.is_dir && e.size_bytes == 3 && !e.modified.is_empty()));
+    }
+
+    #[test]
+    fn recovery_request_guards() {
+        let files = vec![r"E:\Users\Client\Documents".to_string(), r"E:\photo.jpg".to_string()];
+        assert!(check_recovery_request(&files, r"F:\Recup", true).is_ok());
+        assert!(check_recovery_request(&files, "", true).is_err(), "destination vide");
+        assert!(check_recovery_request(&files, "Recup", true).is_err(), "chemin relatif");
+        assert!(check_recovery_request(&files, r"E:\Recup", true).is_err(), "même lecteur en mode sécurisé");
+        assert!(check_recovery_request(&files, r"e:\Recup", true).is_err(), "casse ignorée");
+        assert!(check_recovery_request(&files, r"E:\Recup", false).is_ok(), "autorisé hors mode sécurisé");
+        assert!(check_recovery_request(&files, r"E:\Users\Client\Documents\Recup", false).is_err(), "destination dans la source");
+        assert!(check_recovery_request(&files, r"\\nas\recup", true).is_ok(), "partage réseau accepté");
     }
 }

@@ -18,7 +18,8 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: "result", r: RepairResult): void }>();
 
 const chkdskDrive = ref("");
-const chkdskFix = ref(true);
+// Lecture seule par défaut : on regarde avant de réparer.
+const chkdskFix = ref(false);
 const sfcDir = ref(props.sfcWindowsDir || "C:\\Windows");
 // Le sélecteur d'installation Windows (WinPEModePage.vue) reste visible et
 // cliquable AU-DESSUS des onglets, y compris pendant que celui-ci est déjà
@@ -29,7 +30,6 @@ const sfcDir = ref(props.sfcWindowsDir || "C:\\Windows");
 watch(() => props.sfcWindowsDir, (v) => { sfcDir.value = v || "C:\\Windows"; });
 const offlineUsers = ref<OfflineUser[]>([]);
 const selectedUser = ref("");
-const newPassword = ref("");
 const bitlockerDrive = ref("");
 const bitlockerKey = ref("");
 const bitlockerStatus = ref<BitLockerStatus | null>(null);
@@ -70,6 +70,16 @@ async function runRepair(type: string) {
 }
 
 async function runChkdsk() {
+  if (chkdskFix.value) {
+    const ok = await confirm(
+      `Réparer le volume ${chkdskDrive.value} (chkdsk /f /r) ?\n\n`
+      + "• Peut durer plusieurs heures et ne peut pas être arrêté une fois lancé.\n"
+      + "• Sur un disque qui lâche (secteurs défectueux, bruits, lenteurs), la réparation peut aggraver la perte de données : "
+      + "récupérez ou clonez d'abord les fichiers importants.",
+      { title: "CHKDSK avec réparation", kind: "warning" },
+    );
+    if (!ok) return;
+  }
   loading.value.chkdsk = true;
   try {
     const res = await invokeRaw<RepairResult>("run_chkdsk_pe", { drive: chkdskDrive.value, fix: chkdskFix.value });
@@ -108,16 +118,6 @@ async function loadOfflineUsers() {
 /** Les trois actions de compte modifient l'installation : confirmation nommee. */
 function confirmAccount(action: string): Promise<boolean> {
   return confirm(`${action} pour le compte « ${selectedUser.value} » de ${sfcDir.value} ?`, { title: "Comptes hors ligne", kind: "warning" });
-}
-
-async function runResetPassword() {
-  if (!(await confirmAccount("Définir un nouveau mot de passe"))) return;
-  loading.value.resetPwd = true;
-  try {
-    const res = await invoke<RepairResult>("reset_user_password", { windowsDir: sfcDir.value, username: selectedUser.value, newPassword: newPassword.value });
-    emit("result", res);
-  } catch (e) { emit("result", { success: false, output: String(e), command: "reset password" }); }
-  finally { loading.value.resetPwd = false; }
 }
 
 async function runClearPassword() {
@@ -203,13 +203,17 @@ async function runWipe() {
       <!-- ChkDsk -->
       <div class="tool-card">
         <div class="tool-header"><Search :size="18" /><h3>Vérification Disque</h3></div>
-        <p class="tool-desc">Analyse et corrige les erreurs de système de fichiers.</p>
+        <p class="tool-desc">
+          Analyse le système de fichiers. Sans la case, rien n'est modifié (lecture seule). Avec la case, les erreurs
+          sont réparées et la surface du disque est testée (/f /r) : long, et impossible à interrompre.
+          L'avancement s'affiche dans la fenêtre de suivi des opérations.
+        </p>
         <div class="tool-form">
           <select v-model="chkdskDrive" class="form-select">
             <option value="">Sélectionner un disque</option>
             <option v-for="d in drives" :key="d.letter" :value="d.letter">{{ d.letter }} ({{ d.label || d.fs }})</option>
           </select>
-          <label class="checkbox-label"><input type="checkbox" v-model="chkdskFix" /><span>Corriger les erreurs (/f)</span></label>
+          <label class="checkbox-label"><input type="checkbox" v-model="chkdskFix" /><span>Réparer les erreurs et tester la surface (/f /r)</span></label>
         </div>
         <div class="tool-actions">
           <NButton size="sm" variant="primary" :loading="loading.chkdsk" :disabled="!chkdskDrive" @click="runChkdsk">Lancer ChkDsk</NButton>
@@ -228,8 +232,12 @@ async function runWipe() {
 
       <!-- Reset mot de passe -->
       <div class="tool-card">
-        <div class="tool-header"><KeyRound :size="18" /><h3>Réinitialisation Mot de Passe</h3></div>
-        <p class="tool-desc">Réinitialise le MDP d'un compte Windows hors ligne.</p>
+        <div class="tool-header"><KeyRound :size="18" /><h3>Mot de passe et activation de compte</h3></div>
+        <p class="tool-desc">
+          Supprime le mot de passe d'un compte ou réactive un compte de l'installation hors ligne choisie
+          (édition directe de sa ruche SAM, sauvegardée avant chaque écriture). Pour en définir un nouveau :
+          supprimez-le ici, puis créez-le depuis Windows. Plus d'actions dans l'onglet « Comptes ».
+        </p>
         <div class="tool-form">
           <NButton size="sm" variant="ghost" :loading="loading.listUsers" @click="loadOfflineUsers">Charger les utilisateurs</NButton>
           <select v-if="offlineUsers.length" v-model="selectedUser" class="form-select">
@@ -238,10 +246,8 @@ async function runWipe() {
               {{ u.username }}{{ !u.enabled ? ' (désactivé)' : '' }}
             </option>
           </select>
-          <input v-if="selectedUser" v-model="newPassword" type="password" placeholder="Nouveau mot de passe (vide = supprimer)" class="form-input" />
         </div>
         <div class="tool-actions">
-          <NButton size="sm" variant="danger" :loading="loading.resetPwd" :disabled="!selectedUser || !newPassword || !sfcDir" @click="runResetPassword">Définir MDP</NButton>
           <NButton size="sm" variant="secondary" :loading="loading.clearPwd" :disabled="!selectedUser || !sfcDir" @click="runClearPassword">Supprimer MDP</NButton>
           <NButton size="sm" variant="ghost" :loading="loading.enableAccount" :disabled="!selectedUser || !sfcDir" @click="runEnableAccount">Activer compte</NButton>
         </div>
@@ -280,7 +286,7 @@ async function runWipe() {
           <input v-model.number="wipeDiskIndex" type="number" min="0" placeholder="Index disque (0, 1, 2...)" class="form-input" />
           <select v-model="wipeMethod" class="form-select">
             <option value="quick">Rapide (clean)</option>
-            <option value="secure">Sécurisé (zeros - lent)</option>
+            <option value="secure">Sécurisé (zéros - lent)</option>
           </select>
         </div>
         <div class="tool-actions">

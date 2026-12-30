@@ -283,47 +283,10 @@ async fn toggle_startup_program(name: String, location: String, command: String,
     tokio::task::spawn_blocking(move || {
         #[cfg(target_os = "windows")]
         {
-            let hive = if location.contains("HKCU") { "HKCU:" } else { "HKLM:" };
-            let reg_path = if location.contains("x86") {
-                format!("{}\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run", hive)
-            } else if location.contains("RunOnce") {
-                format!("{}\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce", hive)
-            } else {
-                format!("{}\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", hive)
-            };
-
-            // try/catch + -ErrorAction Stop : les échecs de Set-ItemProperty
-            // (HKLM sans admin) sont non-terminants → 'OK' sortait quand même.
-            let ps = if enable {
-                format!(
-                    "try {{ Set-ItemProperty -Path '{}' -Name '{}' -Value '{}' -Force -ErrorAction Stop; Write-Output 'OK' }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
-                    reg_path.ps_esc(),
-                    name.ps_esc(),
-                    command.ps_esc()
-                )
-            } else {
-                // Déplacer vers un stash plutôt que supprimer. Stash sous
-                // SOFTWARE\NiTriTe\DisabledRun : l'ancien '{hive}\Disabled\Run'
-                // créait une clé à la RACINE du hive (pollution registre).
-                // Le stash n'est jamais relu (la réactivation passe par le
-                // paramètre `command` du frontend) → déplacement sans migration.
-                format!(
-                    "try {{ \
-                     $disPath = '{}\\SOFTWARE\\NiTriTe\\DisabledRun'; if(-not (Test-Path $disPath)){{ New-Item $disPath -Force -ErrorAction Stop | Out-Null }}; \
-                     $val = try{{ (Get-ItemProperty -Path '{}' -Name '{}' -ErrorAction Stop).'{}' }} catch {{ '{}' }}; \
-                     Set-ItemProperty -Path $disPath -Name '{}' -Value $val -Force -ErrorAction Stop; \
-                     Remove-ItemProperty -Path '{}' -Name '{}' -ErrorAction Stop; Write-Output 'OK' \
-                     }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
-                    hive, // $disPath
-                    &reg_path.ps_esc(),
-                    &name.ps_esc(),
-                    &name.ps_esc(),
-                    &command.ps_esc(),
-                    &name.ps_esc(),
-                    &reg_path.ps_esc(),
-                    &name.ps_esc(),
-                )
-            };
+            // Mécanisme de Windows (StartupApproved) : rien n'est retiré de Run,
+            // l'entrée reste listée et réactivable. Voir maintenance/startup.rs.
+            let target = crate::maintenance::startup::startup_target(&name, &location, &command)?;
+            let ps = crate::maintenance::startup::toggle_script(&target, enable);
             let out = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
                 .creation_flags(0x08000000)

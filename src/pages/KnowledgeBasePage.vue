@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, markRaw, onMounted, type Component } from "vue";
 import { invoke, isTauriContext } from "@/utils/invoke";
 import { useNotificationStore } from "@/stores/notifications";
@@ -218,12 +219,9 @@ onMounted(loadFavorites);
 <template>
   <div class="kb-page">
     <!-- Header -->
-    <div class="page-header">
-      <div>
-        <h1><BookOpen :size="22" /> Base de Connaissances</h1>
-        <p class="page-subtitle">{{ totalCategories }} catégories · {{ totalArticles }} articles · Solutions aux problèmes courants</p>
-      </div>
-    </div>
+    <PageHeader>
+      <template #subtitle>{{ totalCategories }} catégories · {{ totalArticles }} articles · Solutions aux problèmes courants</template>
+    </PageHeader>
 
     <!-- Recherche -->
     <NSearchBar v-model="search" placeholder="Rechercher un problème, une commande, un symptôme…" />
@@ -404,13 +402,6 @@ onMounted(loadFavorites);
   gap: 16px;
 }
 
-.page-header h1 {
-  font-size: 22px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 
 .page-subtitle {
   color: var(--text-muted);

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePageTab } from "@/composables/usePageTab";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { invoke, isTauriContext } from "@/utils/invoke";
@@ -31,7 +33,7 @@ interface DockerInfo {
 const info          = ref<DockerInfo | null>(null);
 const loading       = ref(false);
 const actionLoading = ref<string | null>(null);
-const activeTab     = ref("containers");
+const activeTab     = usePageTab<string>(["containers", "images", "volumes"], "containers");
 
 // Logs
 const logsContainer = ref<{ id: string; name: string } | null>(null);
@@ -110,7 +112,7 @@ async function loadVolumes() {
 
 // ── Container actions ────────────────────────────────────────────────────────
 async function containerAction(id: string, action: string, name: string) {
-  if (action === "rm" && !(await confirm(`Supprimer definitivement le container "${name}" ? Cette action est irreversible.`, { title: "Nitrite", kind: "warning" }))) return;
+  if (action === "rm" && !(await confirm(`Supprimer définitivement le container "${name}" ? Cette action est irréversible.`, { title: "Nitrite", kind: "warning" }))) return;
   actionLoading.value = id + action;
   try {
     await invoke("docker_container_action", { containerId: id, action });
@@ -124,11 +126,11 @@ async function containerAction(id: string, action: string, name: string) {
 }
 
 async function removeImage(id: string, repo: string) {
-  if (!(await confirm(`Supprimer definitivement l'image "${repo}" ? Cette action est irreversible.`, { title: "Nitrite", kind: "warning" }))) return;
+  if (!(await confirm(`Supprimer définitivement l'image "${repo}" ? Cette action est irréversible.`, { title: "Nitrite", kind: "warning" }))) return;
   actionLoading.value = id;
   try {
     await invoke("docker_image_remove", { imageId: id });
-    notify.success("Image supprimee", repo);
+    notify.success("Image supprimée", repo);
     await load();
   } catch (e: unknown) {
     notify.error("Erreur suppression", String(e));
@@ -198,14 +200,14 @@ function parseStats(raw: string): { cpu: string; mem: string } {
 
 // ── Prune images ─────────────────────────────────────────────────────────────
 async function pruneImages() {
-  if (!(await confirm("Supprimer toutes les images orphelines (dangling) ? Cette action est irreversible.", { title: "Nitrite", kind: "warning" }))) return;
+  if (!(await confirm("Supprimer toutes les images orphelines (dangling) ? Cette action est irréversible.", { title: "Nitrite", kind: "warning" }))) return;
   pruneImgLoading.value = true;
   try {
     const result = await invoke<CommandResult>("run_system_command", {
       cmd: "docker", args: ["image", "prune", "-f"],
     });
     if (result.success) {
-      notify.success("Nettoyage OK", (result.stdout ?? "").trim().slice(0, 80) || "Images orphelines supprimees");
+      notify.success("Nettoyage OK", (result.stdout ?? "").trim().slice(0, 80) || "Images orphelines supprimées");
       await load();
     } else {
       notify.error("Échec du nettoyage", (result.stderr || result.stdout || `code ${result.exit_code}`).trim().slice(0, 120));
@@ -219,12 +221,12 @@ async function pruneImages() {
 
 // ── Prune volumes ─────────────────────────────────────────────────────────────
 async function pruneVolumes() {
-  if (!(await confirm("Supprimer tous les volumes inutilises ? Cette action est irreversible.", { title: "Nitrite", kind: "warning" }))) return;
+  if (!(await confirm("Supprimer tous les volumes inutilisés ? Cette action est irréversible.", { title: "Nitrite", kind: "warning" }))) return;
   pruneVolLoading.value = true;
   try {
     const result = await invoke<CommandResult>("run_system_command", { cmd: "docker", args: ["volume", "prune", "-f"] });
     if (result.success) {
-      notify.success("Volumes pruned", "Volumes inutilises supprimes");
+      notify.success("Volumes pruned", "Volumes inutilisés supprimés");
       await loadVolumes();
     } else {
       notify.error("Échec du prune", (result.stderr || result.stdout || `code ${result.exit_code}`).trim().slice(0, 120));
@@ -254,15 +256,11 @@ onMounted(async () => {
 
 <template>
   <div class="docker-page">
-    <div class="page-header">
-      <div>
-        <h1>Docker Manager</h1>
-        <p class="page-subtitle">Gerez vos containers et images Docker</p>
-      </div>
+    <PageHeader subtitle="Gérez vos containers et images Docker">
       <NButton variant="ghost" size="sm" :loading="loading" @click="load">
         <RefreshCw :size="14" />
       </NButton>
-    </div>
+    </PageHeader>
 
     <div v-if="loading" style="display:flex;justify-content:center;padding:40px"><NSpinner :size="24" /></div>
 
@@ -270,9 +268,9 @@ onMounted(async () => {
       <div style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:32px;text-align:center">
         <AlertTriangle :size="40" style="color:var(--warning)" />
         <div>
-          <p style="font-size:16px;font-weight:600;margin-bottom:8px">Docker non detecte</p>
+          <p style="font-size:16px;font-weight:600;margin-bottom:8px">Docker non détecté</p>
           <p style="font-size:13px;color:var(--text-muted);line-height:1.6">
-            Docker Desktop n'est pas installe ou n'est pas demarre.<br>
+            Docker Desktop n'est pas installé ou n'est pas démarré.<br>
             Installez Docker Desktop depuis <strong>docker.com</strong> et lancez-le.
           </p>
         </div>
@@ -315,7 +313,7 @@ onMounted(async () => {
             <table v-else class="docker-table">
               <thead>
                 <tr>
-                  <th>Nom</th><th>Image</th><th>Status</th><th>Ports</th><th>Cree</th><th>Actions</th>
+                  <th>Nom</th><th>Image</th><th>Status</th><th>Ports</th><th>Créé</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -333,15 +331,15 @@ onMounted(async () => {
                     <td class="small muted">{{ c.created?.slice(0,16) }}</td>
                     <td>
                       <div class="action-btns">
-                        <button v-if="!isRunning(c)" class="act-btn green" @click="containerAction(c.id,'start',c.name)" :disabled="actionLoading === c.id+'start'" title="Demarrer"><Play :size="12" /></button>
-                        <button v-if="isRunning(c)" class="act-btn orange" @click="containerAction(c.id,'stop',c.name)" :disabled="actionLoading === c.id+'stop'" title="Arreter"><Square :size="12" /></button>
-                        <button class="act-btn blue" @click="containerAction(c.id,'restart',c.name)" :disabled="!!actionLoading" title="Redemarrer"><RotateCcw :size="12" /></button>
+                        <button v-if="!isRunning(c)" class="act-btn green" @click="containerAction(c.id,'start',c.name)" :disabled="actionLoading === c.id+'start'" title="Démarrer"><Play :size="12" /></button>
+                        <button v-if="isRunning(c)" class="act-btn orange" @click="containerAction(c.id,'stop',c.name)" :disabled="actionLoading === c.id+'stop'" title="Arrêter"><Square :size="12" /></button>
+                        <button class="act-btn blue" @click="containerAction(c.id,'restart',c.name)" :disabled="!!actionLoading" title="Redémarrer"><RotateCcw :size="12" /></button>
                         <button class="act-btn purple" @click="openLogs(c)" title="Logs"><FileText :size="12" /></button>
                         <button
                           class="act-btn teal"
                           @click="inspectContainer(c)"
                           :disabled="inspectLoading === c.id"
-                          title="Details"
+                          title="Détails"
                         >
                           <Info :size="12" />
                         </button>
@@ -421,7 +419,7 @@ onMounted(async () => {
             </div>
             <table v-else class="docker-table">
               <thead>
-                <tr><th>Repository</th><th>Tag</th><th>Taille</th><th>Cree</th><th>Actions</th></tr>
+                <tr><th>Repository</th><th>Tag</th><th>Taille</th><th>Créé</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 <tr v-for="img in info.images" :key="img.id">
@@ -441,11 +439,11 @@ onMounted(async () => {
           <div class="images-toolbar">
             <NButton variant="ghost" size="sm" :loading="volumesLoading" @click="loadVolumes">
               <RefreshCw :size="13" />
-              Rafraichir
+              Rafraîchir
             </NButton>
             <NButton variant="danger" size="sm" :loading="pruneVolLoading" @click="pruneVolumes">
               <Trash2 :size="13" />
-              Pruner volumes inutilises
+              Pruner volumes inutilisés
             </NButton>
           </div>
           <NCard>
@@ -456,7 +454,7 @@ onMounted(async () => {
             </div>
             <table v-else class="docker-table">
               <thead>
-                <tr><th>Nom</th><th>Driver</th><th>Mountpoint</th><th>Cree</th></tr>
+                <tr><th>Nom</th><th>Driver</th><th>Mountpoint</th><th>Créé</th></tr>
               </thead>
               <tbody>
                 <tr v-for="v in volumes" :key="v.name">
@@ -476,8 +474,6 @@ onMounted(async () => {
 
 <style scoped>
 .docker-page { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .stats-bar { display:flex; gap:12px; flex-wrap:wrap; }

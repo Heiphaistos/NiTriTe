@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "BenchmarkPage" });
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { invokeRaw as invoke } from "@/utils/invoke";
@@ -258,12 +259,7 @@ function reset() {
 
 <template>
   <div class="bench-page">
-    <div class="page-header">
-      <div class="header-icon"><Zap :size="22" /></div>
-      <div>
-        <h1>Benchmark Système</h1>
-        <p class="subtitle">CPU mono/multi-thread · RAM · Disque · Crypto · Compression — en simultané</p>
-      </div>
+    <PageHeader subtitle="CPU mono/multi-thread · RAM · Disque · Crypto · Compression — en simultané">
       <div style="display:flex;gap:8px;margin-left:auto">
         <NButton variant="ghost" size="sm" @click="showHistory = !showHistory">
           <History :size="13" /> Historique ({{ history.length }})
@@ -272,7 +268,7 @@ function reset() {
           <Play :size="13" /> {{ anyRunning ? 'Tests en cours…' : 'Tout lancer' }}
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Score global -->
     <div v-if="overallScore !== null" class="global-score">
@@ -501,8 +497,6 @@ function reset() {
 
 <style scoped>
 .bench-page { display: flex; flex-direction: column; gap: 16px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--warning-muted); display: flex; align-items: center; justify-content: center; color: var(--warning); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .global-score { display: flex; align-items: center; gap: 12px; padding: 14px 20px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-xl); }

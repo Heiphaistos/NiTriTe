@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DuplicateFinderPage" });
 import { ref, computed } from "vue";
 import { csvCell } from "@/composables/useExportData";
@@ -138,18 +139,14 @@ async function openFile(path: string) {
 
 <template>
   <div class="dup-page">
-    <div class="page-header">
-      <div>
-        <h1>Détecteur de Doublons</h1>
-        <p class="page-subtitle">Trouvez et supprimez les fichiers dupliqués — par empreinte (SHA-256) ou par nom</p>
-      </div>
+    <PageHeader subtitle="Trouvez et supprimez les fichiers dupliqués — par empreinte (SHA-256) ou par nom">
       <div v-if="groups.length" style="display:flex;gap:8px">
         <NButton variant="ghost" size="sm" @click="exportCsv"><Download :size="14" /> CSV</NButton>
         <NButton variant="danger" size="sm" @click="confirmAll = !confirmAll">
           <Trash2 :size="14" /> Supprimer tous les doublons
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Confirmation masse -->
     <div v-if="confirmAll" class="confirm-banner">
@@ -266,8 +263,6 @@ async function openFile(path: string) {
 
 <style scoped>
 .dup-page { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .confirm-banner {

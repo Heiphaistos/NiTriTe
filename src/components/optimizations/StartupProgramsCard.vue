@@ -6,41 +6,48 @@ import NButton from "@/components/ui/NButton.vue";
 import NSpinner from "@/components/ui/NSpinner.vue";
 import NBadge from "@/components/ui/NBadge.vue";
 import { useNotificationStore } from "@/stores/notifications";
-import { confirm } from "@tauri-apps/plugin-dialog";
-import { Rocket, RefreshCw, XCircle } from "lucide-vue-next";
+import { Rocket, RefreshCw, Power } from "lucide-vue-next";
 
 const notify = useNotificationStore();
 
-interface StartupProgram { name: string; command: string; location: string; user: string; }
+interface StartupProgram { name: string; command: string; location: string; user: string; enabled: boolean; }
+
 const programs = ref<StartupProgram[]>([]);
 const loading = ref(true);
+const busy = ref<string | null>(null);
+
+function keyOf(p: StartupProgram): string { return `${p.location}|${p.name}`; }
+/** RunOnce s'exécute une seule fois puis disparaît : rien à (dés)activer. */
+function canToggle(p: StartupProgram): boolean { return !p.location.includes("RunOnce"); }
 
 async function load() {
   loading.value = true;
   try {
-    programs.value = await invoke<StartupProgram[]>("get_startup_programs");
+    // Même source que l'onglet Diagnostic : état réel (activé / désactivé) lu dans Windows.
+    programs.value = await invoke<StartupProgram[]>("get_startup_programs_detailed");
   } catch (e: unknown) {
-    // Ne jamais afficher de données fictives comme si elles étaient réelles :
-    // l'ancien fallback montrait 3 programmes inventés (Discord/OneDrive/
-    // SecurityHealth) avec un bouton "Désactiver" bien réel et fonctionnel en
-    // cas d'échec de détection — masquant une vraie erreur derrière un faux
-    // succès plausible, avec une action destructive dessus.
+    // Jamais de données fictives : une liste vide et l'erreur réelle.
     programs.value = [];
     notify.error("Détection des programmes au démarrage impossible", String(e));
   } finally { loading.value = false; }
 }
 
-async function disable(prog: StartupProgram) {
-  // "Désactiver" est trompeur : le backend fait Remove-ItemProperty (voir
-  // maintenance/cleanup.rs) — la valeur de registre est réellement supprimée,
-  // pas juste basculée. Même sévérité que les autres suppressions du repo
-  // qui demandent déjà confirmation (deleteTask, deleteDll...).
-  if (!(await confirm(`Retirer "${prog.name}" du démarrage ?\n\nL'entrée de registre sera supprimée.`, { title: "Nitrite", kind: "warning" }))) return;
+/**
+ * Bascule par le mécanisme de Windows (celui du Gestionnaire des tâches) :
+ * rien n'est supprimé, l'entrée reste listée et se réactive d'un clic.
+ */
+async function toggle(prog: StartupProgram) {
+  if (busy.value) return;
+  const enable = !prog.enabled;
+  busy.value = keyOf(prog);
   try {
-    await invoke("disable_startup_program", { name: prog.name, location: prog.location });
-    notify.success(`${prog.name} désactivé du démarrage`);
+    await invoke("toggle_startup_program", { name: prog.name, location: prog.location, command: prog.command, enable });
+    notify.success(enable ? `${prog.name} réactivé au démarrage` : `${prog.name} désactivé au démarrage`,
+      enable ? undefined : "L'entrée est conservée : elle se réactive ici ou dans le Gestionnaire des tâches.");
     await load();
-  } catch (e: unknown) { notify.error(`Impossible de désactiver ${prog.name}`, (e instanceof Error ? e.message : String(e)).slice(0, 120)); }
+  } catch (e: unknown) {
+    notify.error(`Impossible de modifier ${prog.name}`, (e instanceof Error ? e.message : String(e)).slice(0, 160));
+  } finally { busy.value = null; }
 }
 
 onMounted(load);
@@ -78,17 +85,21 @@ onMounted(load);
           </tr>
         </thead>
         <tbody>
-          <tr v-for="prog in programs" :key="prog.name" style="border-bottom:1px solid var(--border)">
-            <td style="padding:7px 10px;font-weight:600;color:var(--text-primary)">{{ prog.name }}</td>
+          <tr v-for="prog in programs" :key="keyOf(prog)" style="border-bottom:1px solid var(--border)" :style="{ opacity: prog.enabled ? 1 : 0.65 }">
+            <td style="padding:7px 10px;font-weight:600;color:var(--text-primary)">
+              {{ prog.name }}
+              <NBadge :variant="prog.enabled ? 'success' : 'neutral'" style="margin-left:6px">{{ prog.enabled ? 'Activé' : 'Désactivé' }}</NBadge>
+            </td>
             <td style="padding:7px 10px;color:var(--text-muted);font-family:monospace;font-size:11px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ prog.command }}</td>
             <td style="padding:7px 10px;color:var(--text-muted);font-family:monospace;font-size:11px">{{ prog.location }}</td>
             <td style="padding:7px 10px">
-              <NBadge :variant="prog.user === 'Systeme' ? 'warning' : 'accent'">{{ prog.user }}</NBadge>
+              <NBadge variant="accent">{{ prog.user }}</NBadge>
             </td>
             <td style="padding:7px 10px">
-              <NButton variant="danger" size="sm" :disabled="prog.user === 'Systeme'" @click="disable(prog)">
-                <XCircle :size="12" /> Désactiver
+              <NButton v-if="canToggle(prog)" :variant="prog.enabled ? 'secondary' : 'primary'" size="sm" :loading="busy === keyOf(prog)" @click="toggle(prog)">
+                <Power :size="12" /> {{ prog.enabled ? 'Désactiver' : 'Réactiver' }}
               </NButton>
+              <span v-else style="font-size:11px;color:var(--text-muted)" title="S'exécute une seule fois puis disparaît">Exécution unique</span>
             </td>
           </tr>
         </tbody>

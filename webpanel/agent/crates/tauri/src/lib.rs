@@ -105,6 +105,53 @@ impl AppHandle {
     }
 }
 
+/// Évènement de fenêtre. L'agent est sans fenêtre : il n'en émet aucun, mais le
+/// type existe pour que le code natif (`on_window_event`) compile tel quel.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum WindowEvent {
+    Destroyed,
+    CloseRequested,
+}
+
+impl Window {
+    /// Sans fenêtre, aucun évènement n'arrive : la fermeture passe par l'arrêt
+    /// propre de l'agent, pas par la destruction d'une WebView.
+    pub fn on_window_event<F: Fn(&WindowEvent) + Send + 'static>(&self, _f: F) {}
+}
+
+/// Sous-ensemble de `tauri::Manager` utilisé par le backend. L'agent n'a pas de
+/// WebView : la liste des fenêtres est toujours vide.
+pub trait Manager {
+    fn webview_windows(&self) -> HashMap<String, Window>;
+}
+
+impl Manager for AppHandle {
+    fn webview_windows(&self) -> HashMap<String, Window> {
+        HashMap::new()
+    }
+}
+
+/// Évènement passé au rappel de `App::run`. L'agent ne déclenche que l'équivalent
+/// d'un arrêt ; le type reste minimal.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum RunEvent {
+    Ready,
+    Exit,
+}
+
+/// Application construite (`Builder::build`). `run` confie la main au serveur.
+pub struct App {
+    handler: Option<Handler>,
+}
+
+impl App {
+    pub fn run<F: FnMut(&AppHandle, RunEvent)>(self, _callback: F) {
+        start(self.handler);
+    }
+}
+
 // ── Etat gere (`Builder::manage` / `tauri::State`) ────────────────────────────
 
 type AnyArc = Arc<dyn Any + Send + Sync>;
@@ -237,16 +284,25 @@ impl Builder {
     }
 
     pub fn run<C>(self, _context: C) -> Result<()> {
-        if let Some(h) = self.handler {
-            allowed().write().unwrap().extend(h.names);
-        }
-        match RUNNER.get() {
-            Some(run) => {
-                run();
-                Ok(())
-            }
-            None => Err(Error("aucun serveur enregistre (tauri::set_runner)".into())),
-        }
+        start(self.handler);
+        Ok(())
+    }
+
+    /// Variante `.build(context)?.run(callback)` du code natif récent.
+    pub fn build<C>(self, _context: C) -> Result<App> {
+        Ok(App { handler: self.handler })
+    }
+}
+
+/// Enregistre la liste blanche des commandes puis confie la main au serveur HTTP
+/// de l'agent (`set_runner`). Commun à `Builder::run` et `App::run`.
+fn start(handler: Option<Handler>) {
+    if let Some(h) = handler {
+        allowed().write().unwrap().extend(h.names);
+    }
+    match RUNNER.get() {
+        Some(run) => run(),
+        None => eprintln!("tauri (cale) : aucun serveur enregistré (tauri::set_runner)"),
     }
 }
 

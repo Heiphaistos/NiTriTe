@@ -310,7 +310,7 @@ async function fixIssue(action: string) {
               <div class="block-title">
                 <code>{{ d.drive_letter }}</code>
                 <NBadge :variant="d.protection_status === 'On' ? 'success' : 'warning'">
-                  {{ d.protection_status === 'On' ? 'Chiffré' : d.protection_status === 'Off' ? 'Non chiffré' : d.protection_status }}
+                  {{ d.protection_status === 'On' ? 'Protégé' : d.protection_status === 'Off' ? 'Protection désactivée ou suspendue' : d.protection_status }}
                 </NBadge>
               </div>
               <div class="info-grid">
@@ -324,7 +324,7 @@ async function fixIssue(action: string) {
           <div v-else class="card-block">
             <div class="diag-badge-row">
               <AlertTriangle :size="14" class="ic-warn" />
-              <span>BitLocker non activé sur les volumes détectés</span>
+              <span>Aucun volume protégé par BitLocker n'a été renvoyé. Les clés de récupération sont lues par le scan complet (onglet Scan).</span>
             </div>
           </div>
         </NCollapse>

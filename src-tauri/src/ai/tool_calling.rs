@@ -85,6 +85,33 @@ fn validate_command_args(first_word: &str, args: &[&str]) -> Result<(), NiTriTeE
                 }
             }
         }
+        // ipconfig sait aussi couper le réseau (/release) ou vider des caches :
+        // l'assistant n'a droit qu'à la lecture.
+        "ipconfig" => {
+            const ALLOWED: &[&str] = &["/all", "/displaydns", "/allcompartments"];
+            for arg in args {
+                if !ALLOWED.contains(&arg.to_lowercase().as_str()) {
+                    return Err(NiTriTeError::CommandDenied(
+                        format!("ipconfig: argument '{}' non autorisé (lecture seule uniquement)", arg)
+                    ));
+                }
+            }
+        }
+        // Un ping sans fin ou massif n'apporte rien à un diagnostic.
+        "ping" => {
+            for (i, arg) in args.iter().enumerate() {
+                let lower = arg.to_lowercase();
+                if lower == "-t" || lower == "/t" {
+                    return Err(NiTriTeError::CommandDenied("ping: -t (sans fin) non autorisé".into()));
+                }
+                if (lower == "-n" || lower == "/n") && args.get(i + 1).and_then(|n| n.parse::<u32>().ok()).is_none_or(|n| n > 10) {
+                    return Err(NiTriTeError::CommandDenied("ping: -n limité à 10 envois".into()));
+                }
+                if (lower == "-l" || lower == "/l") && args.get(i + 1).and_then(|n| n.parse::<u32>().ok()).is_none_or(|n| n > 1472) {
+                    return Err(NiTriTeError::CommandDenied("ping: taille de paquet limitée".into()));
+                }
+            }
+        }
         "powercfg" => {
             // Autoriser uniquement les sous-commandes de rapport/lecture
             const ALLOWED: &[&str] = &[
@@ -199,6 +226,19 @@ mod tests {
     #[test]
     fn allows_safe_ipconfig() {
         assert!(is_safe("ipconfig /all").is_ok());
+    }
+
+    #[test]
+    fn ipconfig_and_ping_are_read_only_and_bounded() {
+        assert!(is_safe("ipconfig").is_ok());
+        assert!(is_safe("ipconfig /displaydns").is_ok());
+        assert!(is_safe("ipconfig /release").is_err());
+        assert!(is_safe("ipconfig /renew").is_err());
+        assert!(is_safe("ipconfig /flushdns").is_err());
+        assert!(is_safe("ping -n 4 8.8.8.8").is_ok());
+        assert!(is_safe("ping -t 8.8.8.8").is_err());
+        assert!(is_safe("ping -n 100000 8.8.8.8").is_err());
+        assert!(is_safe("ping -l 65500 8.8.8.8").is_err());
     }
 
     #[test]

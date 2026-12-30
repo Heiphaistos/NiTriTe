@@ -119,8 +119,19 @@ export interface AudioDevice { name: string; manufacturer: string; status: strin
 export interface UsbDevice   { name: string; device_id: string; manufacturer: string; status: string; pnp_class: string }
 export interface BatteryDetailed {
   name: string; status: string; estimated_charge_remaining: number; estimated_run_time: string
-  design_capacity: number; full_charge_capacity: number; battery_health_percent: number
-  chemistry: string; cycle_count: number
+  /** mWh, 0 si inconnue. */
+  design_capacity: number; full_charge_capacity: number
+  /** null si la batterie ne communique pas ses capacités. */
+  battery_health_percent: number | null
+  chemistry: string; cycle_count: number | null
+  manufacturer: string; serial_number: string; manufacture_date: string
+  wear_percent: number | null; wear_mwh: number | null
+  remaining_capacity_mwh: number | null; voltage_mv: number | null
+  charge_rate_mw: number | null; discharge_rate_mw: number | null
+  power_online: boolean | null; charging: boolean | null
+  time_to_empty_min: number | null; time_to_full_min: number | null; full_runtime_min: number | null
+  verdict_level: "ok" | "warn" | "bad" | "unknown"; verdict: string; advice: string
+  capacity_source: string
 }
 export interface InstalledSoftware {
   name: string; version: string; publisher: string; install_date: string
@@ -163,9 +174,14 @@ export interface VolumeInfo {
 export interface SmartDiskInfo {
   device_id: string; name: string; media_type: string
   health_status: string; operational_status: string; size_gb: number
-  temperature: number; wear_level: number; read_errors_uncorrected: number
+  temperature: number; wear_level: number
+  /** -1 = compteur non fourni par le disque. */
+  read_errors_uncorrected: number
+  /** -1 = compteur non fourni par le disque. */
   write_errors_uncorrected: number; power_on_hours: number
-  start_stop_cycles: number; reallocated_sectors: number
+  start_stop_cycles: number
+  /** Attributs SMART 5, 197 et 198 ; -1 = non exposé (NVMe, boîtier USB). */
+  reallocated_sectors: number; pending_sectors: number; offline_uncorrectable: number
 }
 export interface ConnectionInfo {
   protocol: string; local_addr: string; remote_addr: string
@@ -195,8 +211,20 @@ export interface SecurityStatus {
   defender_definitions_date: string; last_full_scan: string
 }
 
+export interface BitlockerRecoveryKey { id: string; password: string; valid: boolean }
+export interface BitlockerVolume {
+  drive: string; protection_status: string
+  /** null si la valeur n'a pas pu être lue. */
+  encryption_percent: number | null
+  /** Première clé (compatibilité) ; `recovery_keys` les contient toutes. */
+  recovery_password: string; protectors: string[]
+  volume_status?: string; lock_status?: string; encryption_method?: string
+  recovery_keys?: BitlockerRecoveryKey[]
+}
+
 export interface ScanResult {
   bios_ok: boolean; bios_info: string | null
+  /** battery_health et battery_cycles valent -1 quand la batterie ne les communique pas. */
   battery_present: boolean; battery_health: number; battery_cycles: number
   suspicious_processes: { name: string; pid: number; path: string; reason: string }[]
   disk_usage: { drive: string; total_gb: number; free_gb: number; used_percent: number }[]
@@ -220,7 +248,11 @@ export interface ScanResult {
   services_running: number; services_stopped: number
   network_adapters_summary: string; cpu_temperature: string
   windows_product_key: string; office_product_key: string; office_name: string
-  bitlocker_volumes: { drive: string; protection_status: string; encryption_percent: number; recovery_password: string; protectors: string[] }[]
+  bitlocker_volumes: BitlockerVolume[]
+  /** Vide si BitLocker a pu être lu ; sinon la raison (ne pas conclure « non chiffré »). */
+  bitlocker_error?: string
+  /** Faux si ce scan n'a pas interrogé BitLocker (scan rapide) ou si la lecture a échoué. */
+  bitlocker_checked?: boolean
   motherboard: string; ram_detail: string; cpu_threads: number; cpu_frequency_ghz: number
   storage_items: { model: string; size_gb: number; media_type: string; interface_type: string; health: string; power_on_hours?: number; power_on_count?: number; rpm?: number }[]
   monitors_detail: string

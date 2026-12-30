@@ -15,7 +15,7 @@ const dropdownRef = ref<HTMLElement | null>(null);
 
 const selectedLabel = () => {
   const opt = props.options.find((o) => o.value === props.modelValue);
-  return opt?.label ?? props.placeholder ?? "Selectionner...";
+  return opt?.label ?? props.placeholder ?? "Sélectionner...";
 };
 
 function toggle() { isOpen.value = !isOpen.value; }

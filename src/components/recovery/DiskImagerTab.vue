@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onUnmounted } from "vue";
+import { ref, computed } from "vue";
 import { invoke, invokeRaw } from "@/utils/invoke";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import NButton from "@/components/ui/NButton.vue";
-import NProgress from "@/components/ui/NProgress.vue";
 import NSpinner from "@/components/ui/NSpinner.vue";
+import JobInline from "@/components/shared/JobInline.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import {
   HardDrive, FolderOpen, Play, CheckCircle, AlertCircle,
@@ -19,11 +18,9 @@ interface DiskSmartInfo {
 }
 interface DiskImageResult {
   success: boolean; message: string; output_path: string;
-  bad_sectors: number; bytes_copied: number; speed_mbs: number;
-}
-interface ImageProgress {
-  bytes_done: number; total_bytes: number; percent: number;
-  speed_mbs: number; bad_sectors: number; eta_secs: number;
+  bad_sectors: number; bytes_copied: number; speed_mbs: number; cancelled: boolean;
+  bad_bytes: number; pending_bytes: number; rescued_percent: number; map_path: string; resumed: boolean;
+  bad_regions: [number, number][];
 }
 
 const notify = useNotificationStore();
@@ -35,8 +32,6 @@ const outputPath = ref("");
 const running = ref(false);
 const result = ref<DiskImageResult | null>(null);
 
-const progress = ref<ImageProgress | null>(null);
-let unlistenProgress: UnlistenFn | null = null;
 
 async function loadDisks() {
   loadingDisks.value = true;
@@ -54,20 +49,24 @@ function suggestPath() {
   const d = disks.value.find(x => x.disk_index === selectedDisk.value);
   const label = d?.label.replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_\-]/g, "") || `disk${selectedDisk.value}`;
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  outputPath.value = `C:\\NiTriTe\\Images\\${label}_${date}.img`;
+  // Jamais de lecteur pré-rempli : l'image doit aller sur un AUTRE disque que
+  // celui qu'on copie, et C: est souvent justement celui-là. Seul le nom est proposé.
+  const current = outputPath.value.trim();
+  const dir = current.includes("\\") ? current.slice(0, current.lastIndexOf("\\")) : "";
+  outputPath.value = `${dir || "?:\\Images"}\\${label}_${date}.img`;
 }
 
 async function startImaging() {
   if (selectedDisk.value === null) { notify.warning("Disque requis", "Sélectionnez un disque source."); return; }
   if (!outputPath.value.trim()) { notify.warning("Chemin requis", "Définissez le fichier de destination."); return; }
+  if (!/^[a-zA-Z]:\\|^\\\\/.test(outputPath.value.trim())) {
+    notify.warning("Destination à préciser", "Indiquez le lecteur de destination (ex. E:\\Images\\disque.img). Il doit être différent du disque copié.");
+    return;
+  }
+  if (running.value) return;
 
   running.value = true;
   result.value = null;
-  progress.value = null;
-
-  unlistenProgress = await listen<ImageProgress>("disk-image-progress", e => {
-    progress.value = e.payload;
-  });
 
   try {
     // invokeRaw : une image de 1-2 To dure des heures ; invoke() coupait à
@@ -78,16 +77,13 @@ async function startImaging() {
       outputPath: outputPath.value.trim(),
     });
     result.value = res;
-    if (res.success) {
-      notify.success("Image créée", res.message);
-    } else {
-      notify.error("Échec", res.message);
-    }
+    if (res.cancelled) notify.warning("Image arrêtée", res.message);
+    else if (res.success) notify.success("Image créée", res.message);
+    else notify.error("Échec", res.message);
   } catch (e: unknown) {
     notify.error("Erreur", String(e));
   } finally {
     running.value = false;
-    if (unlistenProgress) { unlistenProgress(); unlistenProgress = null; }
   }
 }
 
@@ -106,12 +102,6 @@ const fmtBytes = (b: number) => {
   if (b >= 1_048_576) return `${(b / 1_048_576).toFixed(1)} MB`;
   return `${(b / 1024).toFixed(1)} KB`;
 };
-const fmtEta = (s: number) => {
-  if (s <= 0) return "--";
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
-  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-};
 const healthColor = (h: string) => {
   if (h === "Healthy") return "var(--success)";
   if (h === "Warning") return "var(--warning)";
@@ -119,9 +109,6 @@ const healthColor = (h: string) => {
   return "var(--text-muted)";
 };
 
-onUnmounted(() => {
-  if (unlistenProgress) unlistenProgress();
-});
 
 loadDisks();
 </script>
@@ -161,7 +148,7 @@ loadDisks();
           <div class="disk-name">{{ disk.label || `Disque ${disk.disk_index}` }}</div>
           <div class="disk-meta">
             <span>{{ disk.size_gb.toFixed(1) }} GB</span>
-            <span>{{ disk.media_type }}{{ disk.bus_type === 'USB' ? (disk.is_removable ? ' · Clé USB' : ' · USB externe') : '' }}</span>
+            <span>{{ disk.media_type || 'Type inconnu' }}{{ disk.bus_type === 'USB' ? (disk.is_removable ? ' · Clé USB' : ' · USB externe') : '' }}</span>
             <span v-if="disk.temperature">{{ disk.temperature }}°C</span>
           </div>
           <div class="disk-serial" v-if="disk.serial">S/N: {{ disk.serial }}</div>
@@ -181,7 +168,7 @@ loadDisks();
         <input
           v-model="outputPath"
           class="path-input"
-          placeholder="Ex: D:\Images\disk0_backup.img"
+          placeholder="Ex: E:\Images\disque0.img — sur un autre disque que celui copié"
           :disabled="running"
         />
         <NButton variant="secondary" size="sm" @click="suggestPath" :disabled="running">
@@ -194,54 +181,26 @@ loadDisks();
       </p>
     </div>
 
-    <!-- Progression -->
-    <div v-if="running || progress" class="section-card progress-card">
-      <div class="section-title"><Activity :size="14" /> Progression</div>
-      <NProgress
-        :value="progress?.percent ?? 0"
-        :max="100"
-        :glow="true"
-        color="accent"
-        class="img-progress"
-      />
-      <div class="progress-stats" v-if="progress">
-        <div class="pstat">
-          <span class="pstat-label">Copié</span>
-          <span class="pstat-val">{{ fmtBytes(progress.bytes_done) }} / {{ fmtBytes(progress.total_bytes) }}</span>
-        </div>
-        <div class="pstat">
-          <span class="pstat-label">Vitesse</span>
-          <span class="pstat-val accent">{{ progress.speed_mbs.toFixed(1) }} MB/s</span>
-        </div>
-        <div class="pstat">
-          <span class="pstat-label">Secteurs défectueux</span>
-          <span class="pstat-val" :style="{ color: progress.bad_sectors > 0 ? 'var(--error)' : 'var(--success)' }">
-            {{ progress.bad_sectors }}
-          </span>
-        </div>
-        <div class="pstat">
-          <span class="pstat-label">ETA</span>
-          <span class="pstat-val">{{ fmtEta(progress.eta_secs) }}</span>
-        </div>
-      </div>
-      <div v-if="running" class="running-notice">
-        <NSpinner :size="14" /> L'image est en cours de création — ne pas fermer l'application.
-      </div>
-    </div>
+    <!-- Progression réelle : pourcentage, débit, temps restant, pause / reprise / arrêt -->
+    <JobInline kind="image" />
 
     <!-- Résultat -->
     <div v-if="result" class="section-card result-card" :class="result.success ? 'result-ok' : 'result-fail'">
       <div class="result-header">
         <component :is="result.success ? CheckCircle : AlertCircle" :size="20" />
-        <span>{{ result.success ? 'Image créée avec succès' : 'Échec de la création' }}</span>
+        <span>{{ result.success ? (result.bad_bytes ? 'Image créée — des zones du disque sont illisibles' : 'Image créée avec succès') : result.cancelled ? 'Création arrêtée — reprise possible' : 'Échec de la création' }}</span>
       </div>
       <p class="result-msg">{{ result.message }}</p>
-      <div v-if="result.success" class="result-stats">
+      <div v-if="result.success || result.cancelled" class="result-stats">
         <div class="rstat"><Zap :size="12" /> {{ result.speed_mbs.toFixed(1) }} MB/s vitesse moyenne</div>
-        <div class="rstat"><Shield :size="12" /> {{ result.bad_sectors }} secteur(s) défectueux</div>
+        <div class="rstat"><Shield :size="12" /> {{ result.rescued_percent.toFixed(2) }} % du disque sauvé</div>
+        <div class="rstat"><Shield :size="12" /> {{ result.bad_sectors }} secteur(s) de 4 Ko illisible(s)</div>
+        <div v-if="result.pending_bytes" class="rstat"><Shield :size="12" /> {{ fmtBytes(result.pending_bytes) }} pas encore lus</div>
+        <div v-if="result.resumed" class="rstat"><Shield :size="12" /> Reprise d'une image commencée plus tôt</div>
         <div class="rstat"><Activity :size="12" /> {{ fmtBytes(result.bytes_copied) }} copiés</div>
       </div>
-      <div class="result-path" v-if="result.success">{{ result.output_path }}</div>
+      <div class="result-path" v-if="result.success || result.cancelled">{{ result.output_path }}</div>
+      <div class="result-path" v-if="result.map_path">Carte des zones : {{ result.map_path }}</div>
       <NButton v-if="result.success" variant="secondary" size="sm" @click="openOutputDir">
         <FolderOpen :size="13" /> Ouvrir le dossier
       </NButton>
@@ -249,8 +208,9 @@ loadDisks();
 
     <!-- Infos / Avertissements -->
     <div class="info-box">
-      <div class="info-row"><Timer :size="13" /> <strong>Durée estimée :</strong> comptez ~5 min/100 GB pour un SSD, ~15 min/100 GB pour un HDD.</div>
-      <div class="info-row"><Shield :size="13" /> <strong>Secteurs défectueux :</strong> les secteurs illisibles sont remplacés par des zéros dans l'image (comportement standard GetDataBack/DDRescue).</div>
+      <div class="info-row"><Timer :size="13" /> <strong>Durée :</strong> elle dépend du débit réel du disque. Le temps restant affiché pendant la copie est calculé à partir du débit mesuré.</div>
+      <div class="info-row"><Shield :size="13" /> <strong>Disque en fin de vie :</strong> tout ce qui se lit bien est sauvé d'abord (les zones abîmées sont sautées), puis les zones difficiles sont reprises secteur par secteur. Les secteurs illisibles restent à zéro dans l'image et sont listés dans une carte (<code>.carte</code>, format GNU ddrescue) posée à côté de l'image.</div>
+      <div class="info-row"><Shield :size="13" /> <strong>Arrêt et reprise :</strong> vous pouvez mettre en pause ou arrêter à tout moment. L'image et sa carte sont conservées : relancez avec le même fichier de destination pour reprendre sans rien relire.</div>
       <div class="info-row"><AlertCircle :size="13" /> <strong>Admin requis :</strong> l'accès au disque physique brut nécessite des droits Administrateur Windows.</div>
     </div>
 

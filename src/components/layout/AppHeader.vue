@@ -16,9 +16,9 @@ const currentPage = computed(() => {
     }
   }
   if (route.path === "/settings") {
-    return { label: "Parametres", section: "" };
+    return { label: "Paramètres", section: "" };
   }
-  return { label: "Tableau de bord", section: "Systeme" };
+  return { label: "Tableau de bord", section: "Système" };
 });
 </script>
 

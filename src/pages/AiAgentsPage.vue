@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, nextTick, onMounted, onUnmounted } from "vue";
 import { invoke, invokeRaw, isTauriContext, InvokeTimeoutError } from "@/utils/invoke";
 import { listen } from "@tauri-apps/api/event";
@@ -410,12 +411,7 @@ onUnmounted(() => {
 
 <template>
   <div class="ai-agents">
-    <div class="page-header">
-      <div>
-        <h1>Assistant IA</h1>
-        <p class="page-subtitle">IA locale — 100% portable, aucune installation sur le PC client</p>
-      </div>
-    </div>
+    <PageHeader subtitle="IA locale — 100% portable, aucune installation sur le PC client" />
 
     <!-- Backend selector -->
     <div class="backend-selector">
@@ -706,7 +702,6 @@ onUnmounted(() => {
 
 <style scoped>
 .ai-agents { display:flex; flex-direction:column; gap:16px; }
-.page-header h1 { font-size:22px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .backend-selector { display:grid; grid-template-columns:1fr 1fr; gap:10px; }

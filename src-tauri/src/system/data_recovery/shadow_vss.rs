@@ -34,6 +34,13 @@ pub struct BatchRestoreResult {
     pub restored_count: usize,
     pub failed_count: usize,
     pub message: String,
+    /// L'utilisateur a arrêté l'opération avant la fin.
+    pub cancelled: bool,
+    pub bytes_copied: u64,
+    /// Octets illisibles remplacés par des zéros (mode sécurisé).
+    pub bytes_unreadable: u64,
+    /// Détail des fichiers en échec ou incomplets.
+    pub details: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -188,84 +195,30 @@ try {
         .unwrap_or_default()
 }
 
-pub fn restore_files_batch(files: Vec<String>, target_folder: String) -> BatchRestoreResult {
-    if files.is_empty() {
-        return BatchRestoreResult { success: false, restored_count: 0, failed_count: 0, message: "Aucun fichier sélectionné".into() };
-    }
-    let files_array = files.iter()
-        .map(|f| format!("'{}'", f.ps_esc()))
-        .collect::<Vec<_>>()
-        .join(",");
-    let ps = format!(r#"
-$target = '{}'
-$files = @({})
-if (-not (Test-Path $target)) {{ New-Item -ItemType Directory -Path $target -Force | Out-Null }}
-$ok = 0; $fail = 0; $errs = @()
-foreach ($src in $files) {{
-    try {{
-        Copy-Item -Path $src -Destination $target -Recurse -Force -ErrorAction Stop
-        $ok++
-    }} catch {{
-        $fail++
-        $errs += $_.Exception.Message
-    }}
-}}
-@{{ ok=$ok; fail=$fail; errors=($errs | Select-Object -First 5) -join '|' }} | ConvertTo-Json -Compress
-"#, target_folder.ps_esc(), files_array);
-
-    match run_ps(&ps) {
-        Some(t) => {
-            let t = t.trim();
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
-                let ok = v["ok"].as_u64().unwrap_or(0) as usize;
-                let fail = v["fail"].as_u64().unwrap_or(0) as usize;
-                let errs = v["errors"].as_str().unwrap_or("").to_string();
-                let msg = if fail == 0 {
-                    format!("{} fichier(s) restauré(s) dans {}", ok, target_folder)
-                } else {
-                    format!("{} restauré(s), {} échec(s){}", ok, fail,
-                        if errs.is_empty() { String::new() } else { format!(": {}", errs.chars().take(200).collect::<String>()) })
-                };
-                BatchRestoreResult { success: fail == 0 || ok > 0, restored_count: ok, failed_count: fail, message: msg }
-            } else {
-                BatchRestoreResult { success: false, restored_count: 0, failed_count: files.len(), message: "Erreur parse résultat".into() }
-            }
-        }
-        None => BatchRestoreResult { success: false, restored_count: 0, failed_count: files.len(), message: "Erreur PowerShell".into() },
-    }
+/// Restaure une sélection depuis un cliché vers un dossier. Copie native
+/// suivie (progression, pause, arrêt). Aucun fichier existant n'est écrasé :
+/// un fichier différent déjà présent est conservé et la version restaurée
+/// prend le nom « nom (2).ext ».
+pub fn restore_files_batch(files: Vec<String>, target_folder: String, app: &tauri::AppHandle) -> BatchRestoreResult {
+    super::disk_recovery::copy_selection_job(app, "Restauration", files, target_folder, false, false)
 }
 
-/// Restaurer un fichier depuis une Shadow Copy vers un dossier cible
-pub fn restore_from_shadow(source_path: String, target_folder: String) -> RestoreResult {
-    let target = format!("{}\\", target_folder.trim_end_matches('\\'));
-    let ps = format!(r#"
-try {{
-    $src = '{}'
-    $dst = '{}'
-    if (-not (Test-Path $dst)) {{ New-Item -ItemType Directory -Path $dst -Force | Out-Null }}
-    Copy-Item -Path $src -Destination $dst -Recurse -Force -ErrorAction Stop
-    Write-Output 'OK'
-}} catch {{ Write-Output "ERR:$($_.Exception.Message)" }}
-"#,
-        source_path.ps_esc(),
-        target.ps_esc()
-    );
-
-    match run_ps(&ps) {
-        Some(t) if t.trim() == "OK" => RestoreResult {
-            success: true,
-            message: "Fichier restauré avec succès".into(),
-            restored_path: target,
-        },
-        Some(t) => RestoreResult {
-            success: false,
-            message: t.trim().trim_start_matches("ERR:").to_string(),
-            restored_path: String::new(),
-        },
-        None => RestoreResult {
-            success: false,
-            message: "Impossible de lancer PowerShell".into(),
-            restored_path: String::new(),
+/// Restaure un fichier ou dossier depuis un cliché vers un dossier cible.
+/// Même garantie que [`restore_files_batch`] : la version actuelle n'est
+/// jamais écrasée.
+pub fn restore_from_shadow(source_path: String, target_folder: String, app: &tauri::AppHandle) -> RestoreResult {
+    let name = std::path::Path::new(&source_path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let r = super::disk_recovery::copy_selection_job(app, "Restauration", vec![source_path], target_folder.clone(), false, false);
+    RestoreResult {
+        success: r.success && r.failed_count == 0,
+        message: if r.details.is_empty() { r.message } else { format!("{} — {}", r.message, r.details.join(" ; ")) },
+        restored_path: if r.success {
+            format!("{}\\{}", target_folder.trim_end_matches('\\'), name)
+        } else {
+            String::new()
         },
     }
 }
@@ -360,102 +313,71 @@ try {{
     }
 }
 
-/// Scan MFT pour fichiers récemment supprimés via fsutil
-pub fn scan_deleted_files(drive: String) -> Vec<RecoveredFile> {
-    // fsutil exige le volume avec ':' (ex: "C:") — le frontend envoie une lettre nue
-    // ("C"), et un ancien trim_end_matches(':') supprimait aussi le ':' si présent,
-    // donc fsutil recevait toujours "C" seul, échouait silencieusement, et le scan
-    // retournait systématiquement une liste vide.
-    let letter = drive.trim_end_matches(':').ps_esc();
-    let ps = format!(r#"
-try {{
-    $drive = '{}:'
-    $result = fsutil usn readjournal $drive maxcount=500 2>$null
-    if (-not $result) {{ Write-Output '[]'; exit }}
-
-    $deleted = @()
-    $lines = $result -split "`n"
-    $current = @{{}}
-    foreach ($line in $lines) {{
-        if ($line -match '^\s*File name\s*:\s*(.+)') {{ $current.name = $matches[1].Trim() }}
-        if ($line -match '^\s*Reason\s*:\s*(.+)') {{ $current.reason = $matches[1].Trim() }}
-        if ($line -match '^\s*Time stamp\s*:\s*(.+)') {{ $current.time = $matches[1].Trim() }}
-        if ($line -match '^\s*$' -and $current.name -and $current.reason -like '*Delete*') {{
-            $deleted += @{{ name=$current.name; time=$current.time; reason=$current.reason }}
-            $current = @{{}}
-        }}
-    }}
-    $deleted | Select-Object -First 200 | ConvertTo-Json -Compress
-}} catch {{ Write-Output '[]' }}
-"#, letter);
-
-    let drive_letter = drive.trim_end_matches(':');
-    run_ps(&ps)
-        .and_then(|t| {
-            let t = t.trim();
-            let j = if t.starts_with('{') { format!("[{}]", t) } else { t.to_string() };
-            serde_json::from_str::<Vec<serde_json::Value>>(&j).ok()
-        })
-        .map(|vals| vals.into_iter().filter_map(|v| {
-            Some(RecoveredFile {
-                name: v["name"].as_str()?.to_string(),
-                path: format!("{}:\\[supprimé]\\{}", drive_letter, v["name"].as_str().unwrap_or("")),
-                size_bytes: 0,
-                deleted_date: v["time"].as_str().unwrap_or("").to_string(),
-                source: "mft_journal".to_string(),
-                is_dir: false,
-            })
-        }).collect())
-        .unwrap_or_default()
+/// Suppressions récentes d'un volume NTFS, lues dans le journal USN.
+///
+/// Renvoie une erreur explicite (droits, journal absent) au lieu d'une liste
+/// vide : « rien trouvé » et « lecture impossible » ne doivent pas se confondre.
+pub fn scan_deleted_files(drive: String) -> Result<Vec<RecoveredFile>, String> {
+    let letter = single_drive_letter(&drive)
+        .ok_or_else(|| format!("Lecteur invalide : « {drive} » (une lettre attendue, ex. C)."))?;
+    let scan = super::usn::read_deleted(letter, 500);
+    if let Some(e) = scan.error {
+        return Err(e);
+    }
+    Ok(scan.entries.into_iter().map(|(e, dir)| usn_to_recovered(letter, e, dir)).collect())
 }
 
-/// Scan USN Journal — Tous les lecteurs NTFS
-pub fn scan_all_deleted_files() -> Vec<RecoveredFile> {
-    let ps = r#"
-try {
-    $drives = Get-WmiObject Win32_LogicalDisk -ErrorAction SilentlyContinue |
-        Where-Object { $_.FileSystem -eq 'NTFS' } |
-        Select-Object -ExpandProperty DeviceID
-    $deleted = @()
-    foreach ($d in $drives) {
-        $result = & fsutil usn readjournal $d maxcount=300 2>$null
-        if (-not $result) { continue }
-        $lines = $result -split "`n"
-        $current = @{}
-        foreach ($line in $lines) {
-            if ($line -match '^\s*File name\s*:\s*(.+)')  { $current.name   = $matches[1].Trim() }
-            if ($line -match '^\s*Reason\s*:\s*(.+)')     { $current.reason = $matches[1].Trim() }
-            if ($line -match '^\s*Time stamp\s*:\s*(.+)') { $current.time   = $matches[1].Trim() }
-            if ($line -match '^\s*$' -and $current.name -and $current.reason -like '*Delete*') {
-                $deleted += @{ name=$current.name; time=$current.time; drive=$d }
-                $current = @{}
+/// Suppressions récentes de tous les volumes NTFS. Un volume illisible
+/// n'empêche pas les autres ; l'erreur n'est renvoyée que si aucun n'a pu être lu.
+pub fn scan_all_deleted_files() -> Result<Vec<RecoveredFile>, String> {
+    let mut all = Vec::new();
+    let mut errors = Vec::new();
+    let mut read_any = false;
+    for d in get_ntfs_drives() {
+        let Some(letter) = single_drive_letter(&d) else { continue };
+        let scan = super::usn::read_deleted(letter, 300);
+        match scan.error {
+            Some(e) => errors.push(e),
+            None => {
+                read_any = true;
+                all.extend(scan.entries.into_iter().map(|(e, dir)| usn_to_recovered(letter, e, dir)));
             }
         }
     }
-    if ($deleted.Count -eq 0) { Write-Output '[]' }
-    else { $deleted | Select-Object -First 500 | ConvertTo-Json -Compress }
-} catch { Write-Output '[]' }
-"#;
+    if !read_any && !errors.is_empty() {
+        return Err(errors.join(" "));
+    }
+    // Plus récent d'abord, tous volumes confondus (dates « AAAA-MM-JJ HH:MM:SS » triables).
+    all.sort_by(|a, b| b.deleted_date.cmp(&a.deleted_date));
+    Ok(all)
+}
 
-    run_ps(ps)
-        .and_then(|t| {
-            let t = t.trim();
-            let j = if t.starts_with('{') { format!("[{}]", t) } else { t.to_string() };
-            serde_json::from_str::<Vec<serde_json::Value>>(&j).ok()
-        })
-        .map(|vals| vals.into_iter().filter_map(|v| {
-            let drive = v["drive"].as_str().unwrap_or("?:");
-            let name  = v["name"].as_str()?.to_string();
-            Some(RecoveredFile {
-                name:         name.clone(),
-                path:         format!("{}\\[supprimé]\\{}", drive, name),
-                size_bytes:   0,
-                deleted_date: v["time"].as_str().unwrap_or("").to_string(),
-                source:       "mft_journal".to_string(),
-                is_dir:       false,
-            })
-        }).collect())
-        .unwrap_or_default()
+/// « C », « c: », « C:\ » → 'C'. Tout le reste est refusé.
+fn single_drive_letter(drive: &str) -> Option<char> {
+    let t = drive.trim().trim_end_matches('\\').trim_end_matches(':');
+    let mut it = t.chars();
+    match (it.next(), it.next()) {
+        (Some(c), None) if c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()),
+        _ => None,
+    }
+}
+
+fn usn_to_recovered(letter: char, e: super::usn::DeletedEntry, dir: String) -> RecoveredFile {
+    // `path` = emplacement d'origine réel quand le dossier existe encore ;
+    // sinon seul le lecteur est connu et on ne fabrique pas de chemin.
+    let path = if dir.is_empty() {
+        format!("{letter}:")
+    } else {
+        format!("{}\\{}", dir.trim_end_matches('\\'), e.name)
+    };
+    RecoveredFile {
+        name: e.name,
+        path,
+        size_bytes: 0,
+        deleted_date: e.deleted_at,
+        source: "mft_journal".to_string(),
+        is_dir: e.is_dir,
+    }
 }
 
 pub fn compare_shadow_with_current(device_path: String, sub_path: String, live_path: String) -> Vec<ComparedFile> {
@@ -575,4 +497,21 @@ pub fn get_ntfs_drives() -> Vec<String> {
     run_ps(ps)
         .map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drive_letter_parsing_is_strict() {
+        assert_eq!(single_drive_letter("c"), Some('C'));
+        assert_eq!(single_drive_letter("D:"), Some('D'));
+        assert_eq!(single_drive_letter("E:\\"), Some('E'));
+        assert_eq!(single_drive_letter(""), None);
+        assert_eq!(single_drive_letter("CD"), None);
+        assert_eq!(single_drive_letter("C:\\Windows"), None);
+        assert_eq!(single_drive_letter("1"), None);
+        assert_eq!(single_drive_letter("C'; rm"), None);
+    }
 }

@@ -43,6 +43,8 @@ jobs:
       - run: npm ci
       # Audit npm — bloque si vulnérabilité critique détectée
       - run: npm audit --audit-level=critical
+      # Avant cargo audit : un avis de sécurité publié entre-temps ne doit pas masquer les tests.
+      - run: npm run test -- --run
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         # NOTE: actions/checkout@v4, actions/setup-node@v4, dtolnay/rust-toolchain@stable
@@ -51,7 +53,33 @@ jobs:
       - name: Cargo audit (vulnérabilités Rust)
         working-directory: src-tauri
         run: cargo install cargo-audit --quiet && cargo audit
-      - run: npm run test -- --run
+
+  # Tests Rust sur un vrai Windows : le backend n'existe que pour Windows
+  # (registre, ruches SAM, PowerShell 5.1, API disque). Les jobs Linux ci-dessus
+  # ne compilent ni n'exécutent aucun de ses tests.
+  rust-windows:
+    name: Rust Tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Tauri embarque le dossier dist à la compilation : il doit exister.
+      - run: npx vite build
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - name: Cargo test
+        working-directory: src-tauri
+        run: cargo test --lib
+      # Clonage réel entre disques virtuels créés pour l'essai (plus grand, plus
+      # petit, trop petit, garde-fou d'identité) et lecture d'un instantané.
+      - name: Essais de bout en bout du clonage (disques virtuels)
+        working-directory: src-tauri
+        run: cargo test --lib e2e_ -- --ignored --test-threads=1 --nocapture
 
   visual:
     name: Visual Tests (modèles d'interface)

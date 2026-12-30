@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted } from "vue";
 import { invoke } from "@/utils/invoke";
 import NCard from "@/components/ui/NCard.vue";
@@ -85,7 +86,7 @@ function saveDnsHistory(entry: DnsHistoryEntry) {
 function clearDnsHistory() {
   dnsHistory.value = [];
   localStorage.removeItem("nitrite_dns_history");
-  notify.success("Historique efface", "L'historique DNS a ete supprime");
+  notify.success("Historique effacé", "L'historique DNS a été supprimé");
 }
 
 onMounted(async () => {
@@ -115,7 +116,7 @@ async function testAllLatencies() {
     } catch { latencies.value[p.id] = -1; }
   }));
   testing.value = false;
-  notify.success("Test termine", "Latences DNS mesurees");
+  notify.success("Test terminé", "Latences DNS mesurées");
 }
 
 // Real DNS resolution test via run_nslookup
@@ -130,7 +131,7 @@ async function testDnsReal() {
 
   if (dnsTestServer.value.trim()) {
     // Custom server specified
-    serversToTest.push({ id: "custom", name: "Personnalise", ip: dnsTestServer.value.trim() });
+    serversToTest.push({ id: "custom", name: "Personnalisé", ip: dnsTestServer.value.trim() });
   } else {
     // Test all preset primary servers
     presets.value
@@ -175,16 +176,16 @@ async function testDnsReal() {
 
   dnsRealTesting.value = false;
   if (dnsTestResults.value.some(r => r.success)) {
-    notify.success("Test DNS reel", `Resolution de "${host}" terminee`);
+    notify.success("Test DNS réel", `Résolution de "${host}" terminée`);
   } else {
-    notify.warning("Test DNS reel", `Aucune resolution reussie pour "${host}"`);
+    notify.warning("Test DNS réel", `Aucune résolution réussie pour "${host}"`);
   }
 }
 
 async function applyDns() {
-  if (!selectedAdapter.value) { notify.warning("Aucun adaptateur", "Selectionnez un adaptateur reseau"); return; }
+  if (!selectedAdapter.value) { notify.warning("Aucun adaptateur", "Sélectionnez un adaptateur réseau"); return; }
   const preset = showCustom.value ? null : presets.value.find(p => p.id === selectedPreset.value);
-  if (!showCustom.value && !preset) { notify.warning("Aucun preset", "Selectionnez un serveur DNS"); return; }
+  if (!showCustom.value && !preset) { notify.warning("Aucun preset", "Sélectionnez un serveur DNS"); return; }
   const primary   = showCustom.value ? customPrimary.value   : preset!.primary;
   const secondary = showCustom.value ? customSecondary.value : preset!.secondary;
   applying.value = true;
@@ -192,12 +193,12 @@ async function applyDns() {
     // IPv6 du fournisseur : sinon les DNS IPv6 de la box restent actifs et contournent un DNS filtrant
     const ipv6 = preset ? [preset.primary6, preset.secondary6].filter(Boolean) : [];
     const msg = await invoke<string>("switch_dns", { adapter: selectedAdapter.value, primary, secondary, ipv6 }, 90_000);
-    notify.success("DNS change", `${selectedAdapter.value} : ${msg}`);
+    notify.success("DNS changé", `${selectedAdapter.value} : ${msg}`);
     adapters.value = await invoke<AdapterInfo[]>("get_network_adapters_for_dns");
 
     // Save to history
     const dnsLabel = showCustom.value
-      ? `Personnalise (${primary})`
+      ? `Personnalisé (${primary})`
       : `${preset?.name} (${primary})`;
     saveDnsHistory({
       timestamp: new Date().toLocaleString("fr-FR"),
@@ -214,7 +215,7 @@ async function flush() {
   flushing.value = true;
   try {
     await invoke("flush_dns_cache");
-    notify.success("DNS Flush", "Cache DNS vide avec succes");
+    notify.success("DNS Flush", "Cache DNS vidé avec succès");
     saveDnsHistory({
       timestamp: new Date().toLocaleString("fr-FR"),
       action: "Flush cache DNS",
@@ -242,11 +243,7 @@ function bestPreset(): string {
 
 <template>
   <div class="dns-page">
-    <div class="page-header">
-      <div>
-        <h1>DNS Switcher</h1>
-        <p class="page-subtitle">Changez votre serveur DNS en 1 clic — testez la latence avant de choisir</p>
-      </div>
+    <PageHeader subtitle="Changez votre serveur DNS en 1 clic — testez la latence avant de choisir">
       <div style="display:flex;gap:8px">
         <NButton variant="secondary" size="sm" :loading="testing" @click="testAllLatencies">
           <Activity :size="14" /> Tester latences
@@ -258,15 +255,15 @@ function bestPreset(): string {
           <RefreshCw :size="14" />
         </NButton>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- Meilleur DNS banner -->
     <div v-if="bestPreset()" class="best-banner">
       <Activity :size="15" style="color:var(--success)" />
-      <span>Meilleur DNS detecte : <strong>{{ presets.find(p=>p.id===bestPreset())?.name }}</strong>
+      <span>Meilleur DNS détecté : <strong>{{ presets.find(p=>p.id===bestPreset())?.name }}</strong>
         ({{ latencies[bestPreset()] }} ms)</span>
       <NButton variant="primary" size="sm" @click="selectedPreset = bestPreset(); showCustom = false">
-        Selectionner
+        Sélectionner
       </NButton>
     </div>
 
@@ -276,7 +273,7 @@ function bestPreset(): string {
         <template #header>
           <div style="display:flex;align-items:center;gap:8px">
             <Globe :size="16" />
-            <span>Adaptateur reseau</span>
+            <span>Adaptateur réseau</span>
           </div>
         </template>
         <div v-if="loading" style="display:flex;justify-content:center;padding:24px"><NSpinner /></div>
@@ -296,7 +293,7 @@ function bestPreset(): string {
             </div>
           </button>
         </div>
-        <div v-if="!loading && adapters.length === 0" class="empty-state">Aucun adaptateur actif detecte</div>
+        <div v-if="!loading && adapters.length === 0" class="empty-state">Aucun adaptateur actif détecté</div>
       </NCard>
 
       <!-- Presets -->
@@ -306,7 +303,7 @@ function bestPreset(): string {
             <Zap :size="16" />
             <span>Serveur DNS</span>
             <button class="link-btn" style="margin-left:auto" @click="showCustom = !showCustom">
-              {{ showCustom ? "← Presets" : "Personnalise →" }}
+              {{ showCustom ? "← Presets" : "Personnalisé →" }}
             </button>
           </div>
         </template>
@@ -358,13 +355,13 @@ function bestPreset(): string {
       <template #header>
         <div style="display:flex;align-items:center;gap:8px">
           <FlaskConical :size="16" />
-          <span>Test DNS Reel (nslookup)</span>
+          <span>Test DNS Réel (nslookup)</span>
         </div>
       </template>
       <div class="dns-test-zone">
         <div class="dns-test-inputs">
           <div class="dns-test-field">
-            <label class="field-label">Domaine a resoudre</label>
+            <label class="field-label">Domaine à résoudre</label>
             <input v-model="dnsTestHost" class="dns-input" placeholder="Ex: google.com, github.com" @keyup.enter="testDnsReal" />
           </div>
           <div class="dns-test-field">
@@ -378,7 +375,7 @@ function bestPreset(): string {
 
         <div v-if="dnsRealTesting" class="dns-loading">
           <NSpinner :size="14" />
-          <span>Resolution DNS en cours...</span>
+          <span>Résolution DNS en cours...</span>
         </div>
 
         <div v-if="dnsTestResults.length" class="dns-results">
@@ -391,7 +388,7 @@ function bestPreset(): string {
             <div class="dns-result-header">
               <span class="dns-result-server">{{ r.server }}</span>
               <NBadge :variant="r.success ? 'success' : 'danger'" size="sm">
-                {{ r.success ? "OK" : "Echec" }}
+                {{ r.success ? "OK" : "Échec" }}
               </NBadge>
               <span class="dns-result-lat font-mono">{{ r.latency_ms }} ms</span>
             </div>
@@ -399,7 +396,7 @@ function bestPreset(): string {
               <code v-for="(rec, j) in r.records" :key="j" class="dns-record">{{ rec }}</code>
             </div>
             <div v-else-if="!r.success" class="dns-result-error">
-              {{ r.error || "Aucun enregistrement retourne" }}
+              {{ r.error || "Aucun enregistrement retourné" }}
             </div>
           </div>
         </div>
@@ -410,8 +407,8 @@ function bestPreset(): string {
           <span>
             <strong>DNS over HTTPS (DoH)</strong> — Cloudflare et NextDNS proposent des variantes DoH
             (<code>1.1.1.1</code> / <code>https://cloudflare-dns.com/dns-query</code>).
-            DoH chiffre vos requetes DNS mais necessite une configuration navigateur ou OS specifique.
-            Ce test utilise la resolution systeme standard (UDP/53).
+            DoH chiffre vos requêtes DNS mais nécessite une configuration navigateur ou OS spécifique.
+            Ce test utilise la résolution système standard (UDP/53).
           </span>
         </div>
       </div>
@@ -443,8 +440,8 @@ function bestPreset(): string {
     <NCard>
       <template #header><span>Informations</span></template>
       <p style="font-size:13px;color:var(--text-secondary);line-height:1.6">
-        Le changement DNS necessite les droits <strong>Administrateur</strong>. Apres changement, videz le cache DNS
-        pour que les nouvelles resolutions soient immediates. Pour revenir au DNS automatique, selectionnez
+        Le changement DNS nécessite les droits <strong>Administrateur</strong>. Après changement, videz le cache DNS
+        pour que les nouvelles résolutions soient immédiates. Pour revenir au DNS automatique, sélectionnez
         <strong>Automatique (DHCP)</strong>. Utilisez <strong>Tester latences</strong> pour choisir le serveur le plus rapide.
       </p>
     </NCard>
@@ -453,8 +450,6 @@ function bestPreset(): string {
 
 <style scoped>
 .dns-page { display:flex; flex-direction:column; gap:16px; }
-.page-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; }
-.page-header h1 { font-size:24px; font-weight:700; }
 .page-subtitle { color:var(--text-muted); font-size:13px; margin-top:2px; }
 
 .best-banner {

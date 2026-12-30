@@ -130,10 +130,10 @@ fn repair_cmd_and_label(repair_type: &str) -> Option<(&'static str, String)> {
         "reset_tcp"       => Some(("netsh int tcp reset",            "netsh int tcp reset & netsh int udp reset".to_string())),
 
         // Système Windows
-        "sfc"             => Some(("SFC /scannow",                   "C:\\Windows\\System32\\sfc.exe /scannow".to_string())),
-        "dism_scan"       => Some(("DISM /ScanHealth",               "C:\\Windows\\System32\\Dism.exe /Online /Cleanup-Image /ScanHealth".to_string())),
-        "dism_restore"    => Some(("DISM /RestoreHealth",            "C:\\Windows\\System32\\Dism.exe /Online /Cleanup-Image /RestoreHealth".to_string())),
-        "dism_startcomp"  => Some(("DISM /StartComponentCleanup",   "C:\\Windows\\System32\\Dism.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase".to_string())),
+        "sfc"             => Some(("SFC /scannow",                   "%SystemRoot%\\System32\\sfc.exe /scannow".to_string())),
+        "dism_scan"       => Some(("DISM /ScanHealth",               "%SystemRoot%\\System32\\Dism.exe /Online /Cleanup-Image /ScanHealth".to_string())),
+        "dism_restore"    => Some(("DISM /RestoreHealth",            "%SystemRoot%\\System32\\Dism.exe /Online /Cleanup-Image /RestoreHealth".to_string())),
+        "dism_startcomp"  => Some(("DISM /StartComponentCleanup",   "%SystemRoot%\\System32\\Dism.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase".to_string())),
         "repair_wmi"      => Some(("Réparer WMI",                   "winmgmt /resetrepository".to_string())),
         "gpupdate"        => Some(("gpupdate /force",                "gpupdate /force".to_string())),
         "bcdedit_check"   => Some(("BCDEdit (lecture)",             "bcdedit /enum all".to_string())),
@@ -264,8 +264,8 @@ fn repair_cmd_and_label(repair_type: &str) -> Option<(&'static str, String)> {
         ).to_string())),
 
         // Intégrité système supplémentaires
-        "dism_cleanup"    => Some(("DISM Cleanup-Image",           "C:\\Windows\\System32\\Dism.exe /Online /Cleanup-Image /StartComponentCleanup".to_string())),
-        "sfc_verify_only" => Some(("SFC /VERIFYONLY",              "C:\\Windows\\System32\\sfc.exe /VERIFYONLY".to_string())),
+        "dism_cleanup"    => Some(("DISM Cleanup-Image",           "%SystemRoot%\\System32\\Dism.exe /Online /Cleanup-Image /StartComponentCleanup".to_string())),
+        "sfc_verify_only" => Some(("SFC /VERIFYONLY",              "%SystemRoot%\\System32\\sfc.exe /VERIFYONLY".to_string())),
 
         // Démarrage & Boot
         "bootrec_fixmbr"    => Some(("Réparer MBR",               "bootrec /fixmbr".to_string())),
@@ -364,7 +364,7 @@ fn repair_cmd_and_label(repair_type: &str) -> Option<(&'static str, String)> {
         // Le compactage natif du registre n'est pas disponible via API publique Windows.
         // On lance une analyse DISM ComponentStore qui nettoie les composants obsolètes,
         // ce qui réduit indirectement la taille du registre SYSTEM.
-        "reg_compact"        => Some(("Analyse composants système (compactage registre natif non disponible)", "C:\\Windows\\System32\\Dism.exe /Online /Cleanup-Image /AnalyzeComponentStore".to_string())),
+        "reg_compact"        => Some(("Analyse composants système (compactage registre natif non disponible)", "%SystemRoot%\\System32\\Dism.exe /Online /Cleanup-Image /AnalyzeComponentStore".to_string())),
         "reg_check_hkcu"     => Some(("Vérifier HKCU Run",        "reg query HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run".to_string())),
 
         // Points de restauration
@@ -375,11 +375,22 @@ fn repair_cmd_and_label(repair_type: &str) -> Option<(&'static str, String)> {
         "disable_smb1" => Some(("Désactiver SMBv1",
             "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force -Confirm:$false\"".to_string())),
         "disable_guest" => Some(("Désactiver compte Invité", "net user guest /active:no".to_string())),
-        "wmi_cleanup"  => Some(("Nettoyer abonnements WMI", concat!(
+        // Supprime les abonnements WMI permanents (persistance de logiciels
+        // malveillants) SAUF ceux que Windows installe lui-même : les retirer
+        // tous cassait la journalisation des événements du Gestionnaire de
+        // services. Les noms supprimés sont listés dans la sortie. Aucun
+        // guillemet à l'intérieur du script : il passe par `cmd /C`, qui
+        // traiterait un `|` hors guillemets comme son propre tube.
+        "wmi_cleanup"  => Some(("Nettoyer abonnements WMI (hors Windows)", concat!(
             "powershell -Command \"",
-            "Get-WmiObject -Namespace root\\subscription -Class __EventFilter | Remove-WmiObject -EA SilentlyContinue; ",
-            "Get-WmiObject -Namespace root\\subscription -Class __EventConsumer | Remove-WmiObject -EA SilentlyContinue; ",
-            "Get-WmiObject -Namespace root\\subscription -Class __FilterToConsumerBinding | Remove-WmiObject -EA SilentlyContinue\""
+            "$keep='SCM Event Log Filter','SCM Event Log Consumer','BVTFilter','BVTConsumer'; $n=0; ",
+            "Get-WmiObject -Namespace root\\subscription -Class __FilterToConsumerBinding -EA SilentlyContinue | ",
+            "Where-Object { $b=$_; -not ($keep | Where-Object { $b.Filter -like ('*'+$_+'*') -or $b.Consumer -like ('*'+$_+'*') }) } | ",
+            "ForEach-Object { Write-Output ('Liaison supprimee : '+$_.Filter+' -> '+$_.Consumer); $_ | Remove-WmiObject -EA SilentlyContinue; $n++ }; ",
+            "foreach ($c in '__EventFilter','__EventConsumer') { ",
+            "Get-WmiObject -Namespace root\\subscription -Class $c -EA SilentlyContinue | Where-Object { $keep -notcontains $_.Name } | ",
+            "ForEach-Object { Write-Output ($c+' supprime : '+$_.Name); $_ | Remove-WmiObject -EA SilentlyContinue; $n++ } }; ",
+            "Write-Output ([string]$n+' abonnement(s) supprime(s), abonnements Windows conserves')\""
         ).to_string())),
 
         _ => None,
@@ -404,10 +415,177 @@ fn timeout_for_repair(repair_type: &str) -> u64 {
 // Anti-freeze : SFC/DISM sont des commandes longues et bloquantes — jamais
 // inline sur le thread de commande.
 #[tauri::command]
-pub async fn run_repair_command(repair_type: String) -> RepairResult {
-    tokio::task::spawn_blocking(move || run_repair_command_blocking(repair_type))
-        .await
-        .unwrap_or_default()
+pub async fn run_repair_command(app: tauri::AppHandle, repair_type: String) -> RepairResult {
+    tokio::task::spawn_blocking(move || {
+        if is_long_repair(&repair_type) {
+            run_repair_tracked(&app, repair_type)
+        } else {
+            run_repair_command_blocking(repair_type)
+        }
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Réparations longues (SFC, DISM, CHKDSK) : suivies dans la fenêtre des
+/// opérations, avec le pourcentage que l'outil affiche lui-même et un arrêt.
+fn is_long_repair(repair_type: &str) -> bool {
+    timeout_for_repair(repair_type) >= 300
+}
+
+/// Dernier pourcentage affiché dans un morceau de sortie : « 45% » (SFC),
+/// « 20.0% » (DISM), « Total : 5% » (CHKDSK). `None` si aucun, ou hors 0-100.
+/// Les octets nuls sont ignorés : SFC écrit en UTF-16.
+pub fn last_percent(chunk: &[u8]) -> Option<f64> {
+    let text: Vec<u8> = chunk.iter().copied().filter(|b| *b != 0).collect();
+    // CHKDSK écrit le pourcentage en toutes lettres (« 10 percent completed », « 10 pour cent effectués »).
+    let text = String::from_utf8_lossy(&text).replace(" percent", "%").replace(" pour cent", "%").into_bytes();
+    let mut best = None;
+    for (i, b) in text.iter().enumerate() {
+        if *b != b'%' {
+            continue;
+        }
+        // Remonte sur les chiffres (et un séparateur décimal) juste avant le signe.
+        let mut start = i;
+        while start > 0 && text[start - 1] == b' ' && i - start < 1 {
+            start -= 1;
+        }
+        let end = start;
+        while start > 0 && (text[start - 1].is_ascii_digit() || text[start - 1] == b'.' || text[start - 1] == b',') {
+            start -= 1;
+        }
+        if start == end {
+            continue;
+        }
+        let num = String::from_utf8_lossy(&text[start..end]).replace(',', ".");
+        if let Ok(v) = num.parse::<f64>() {
+            if (0.0..=100.0).contains(&v) {
+                best = Some(v);
+            }
+        }
+    }
+    best
+}
+
+/// Résultat d'un processus suivi.
+pub(crate) struct TrackedOutcome {
+    /// Code de sortie, `None` si le processus n'a pas pu être lancé ou attendu.
+    pub code: Option<i32>,
+    /// Fin de la sortie (4000 derniers caractères) : le verdict des outils Windows y figure.
+    pub tail: String,
+    pub cancelled: bool,
+    pub timed_out: bool,
+    pub spawn_error: Option<String>,
+    pub duration_secs: u64,
+}
+
+/// Lance `cmd /C <ligne>` en suivant sa sortie : le pourcentage affiché par
+/// l'outil alimente l'opération, l'arrêt (s'il est permis) tue l'arbre de
+/// processus, et le délai maximal est appliqué.
+pub(crate) fn run_tracked(job: &crate::system::jobs::JobHandle, cmd_line: &str, timeout_secs: u64) -> TrackedOutcome {
+    let start = std::time::Instant::now();
+    #[cfg(target_os = "windows")]
+    {
+        use std::io::Read;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        // Les deux sorties dans le même tube : un seul lecteur, pas de blocage.
+        let spawned = Command::new("cmd")
+            .args(["/C", &format!("{cmd_line} 2>&1")])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(0x08000000)
+            .spawn();
+        let mut child = match spawned {
+            Ok(c) => c,
+            Err(e) => {
+                return TrackedOutcome { code: None, tail: String::new(), cancelled: false, timed_out: false, spawn_error: Some(e.to_string()), duration_secs: 0 }
+            }
+        };
+        let pid = child.id();
+        job.attach_process(pid);
+
+        let finished = Arc::new(AtomicBool::new(false));
+        let timed_out = Arc::new(AtomicBool::new(false));
+        {
+            let (finished, timed_out) = (finished.clone(), timed_out.clone());
+            std::thread::spawn(move || {
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
+                while std::time::Instant::now() < deadline {
+                    if finished.load(Ordering::SeqCst) { return; }
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+                if !finished.load(Ordering::SeqCst) {
+                    timed_out.store(true, Ordering::SeqCst);
+                    crate::system::jobs::process_ctl::kill_tree(pid);
+                }
+            });
+        }
+
+        let mut all = Vec::new();
+        if let Some(mut out) = child.stdout.take() {
+            let mut buf = [0u8; 4096];
+            loop {
+                match out.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if let Some(p) = last_percent(&buf[..n]) {
+                            job.set_percent_reported(p);
+                        }
+                        // Sortie bornée en mémoire : les barres de progression répétées peuvent être longues.
+                        if all.len() < 2_000_000 { all.extend_from_slice(&buf[..n]); }
+                    }
+                }
+            }
+        }
+        let status = child.wait();
+        finished.store(true, Ordering::SeqCst);
+        job.detach_process();
+
+        let text = decode_output(&all);
+        let chars: Vec<char> = text.chars().collect();
+        let tail: String = chars[chars.len().saturating_sub(4000)..].iter().collect();
+        TrackedOutcome {
+            code: status.ok().and_then(|s| s.code()),
+            tail,
+            cancelled: job.is_cancelled(),
+            timed_out: timed_out.load(Ordering::SeqCst),
+            spawn_error: None,
+            duration_secs: start.elapsed().as_secs(),
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (job, cmd_line, timeout_secs, start);
+        TrackedOutcome { code: None, tail: String::new(), cancelled: false, timed_out: false, spawn_error: Some("Disponible sous Windows uniquement".into()), duration_secs: 0 }
+    }
+}
+
+fn run_repair_tracked(app: &tauri::AppHandle, repair_type: String) -> RepairResult {
+    let Some((label, cmd)) = repair_cmd_and_label(&repair_type) else {
+        return run_repair_command_blocking(repair_type);
+    };
+    let timeout_secs = timeout_for_repair(&repair_type);
+    let job = crate::system::jobs::start(app, "repair", label, false);
+    job.set_message("En cours… l'outil Windows n'affiche pas toujours sa progression tout de suite.");
+    let o = run_tracked(&job, &cmd, timeout_secs);
+    let duration = o.duration_secs;
+    if let Some(e) = o.spawn_error {
+        job.fail(format!("Lancement impossible : {e}"));
+        return RepairResult { command: label.to_string(), success: false, output: format!("Lancement impossible : {e}"), duration_secs: 0 };
+    }
+    if o.cancelled {
+        job.cancelled("Arrêté à la demande");
+        return RepairResult { command: label.to_string(), success: false, output: format!("Arrêté à la demande après {duration}s.\n{}", o.tail), duration_secs: duration };
+    }
+    if o.timed_out {
+        job.fail(format!("Interrompu après {timeout_secs}s (délai maximal)"));
+        return RepairResult { command: label.to_string(), success: false, output: format!("Timeout: commande interrompue après {timeout_secs}s\n{}", o.tail), duration_secs: duration };
+    }
+    let success = o.code == Some(0);
+    job.finish_with(success, if success { "Terminé" } else { "Terminé avec une erreur : voir le résultat" });
+    RepairResult { command: label.to_string(), success, output: o.tail, duration_secs: duration }
 }
 
 fn run_repair_command_blocking(repair_type: String) -> RepairResult {
@@ -493,6 +671,29 @@ fn run_repair_command_blocking(repair_type: String) -> RepairResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn percent_is_read_from_each_tool_output() {
+        assert_eq!(last_percent(b"Verification 45% complete."), Some(45.0));
+        assert_eq!(last_percent("La vérification 12 % est terminée.".as_bytes()), Some(12.0));
+        assert_eq!(last_percent(b"[===========               20.0%                          ]"), Some(20.0));
+        assert_eq!(last_percent(b"[==== 5,5% ====]\r[==== 62,3% ====]"), Some(62.3));
+        assert_eq!(last_percent(b"Progress: 12 of 300 done; Stage: 40%; Total:  5%; ETA: 0:01:10"), Some(5.0));
+        // SFC écrit en UTF-16 : un octet nul entre chaque caractère.
+        let utf16: Vec<u8> = "Verification 87% complete.".encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        assert_eq!(last_percent(&utf16), Some(87.0));
+        assert_eq!(last_percent(b"10 percent completed."), Some(10.0));
+        assert_eq!(last_percent("37 pour cent effectués.".as_bytes()), Some(37.0));
+        assert_eq!(last_percent(b"aucun pourcentage ici"), None);
+        assert_eq!(last_percent(b"%SystemRoot% introuvable"), None);
+        assert_eq!(last_percent(b"taux 250% impossible"), None);
+    }
+
+    #[test]
+    fn only_long_repairs_are_tracked() {
+        assert!(is_long_repair("sfc") && is_long_repair("dism_restore") && is_long_repair("chkdsk_c"));
+        assert!(!is_long_repair("bcdedit_check"));
+    }
 
     #[test]
     fn repair_cmd_unknown_returns_none() {

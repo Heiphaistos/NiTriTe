@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "@/components/ui/PageHeader.vue";
 // Port de TokaISO 7.9 (MIT, Cédrick Roy) : labo PXE + VM de test.
 import { ref } from "vue";
 import NTabs from "@/components/ui/NTabs.vue";
@@ -39,10 +40,7 @@ function testPort(target: { host: string; port: number }) {
 
 <template>
   <div class="boot-lab-page">
-    <div class="page-header">
-      <h1>Labo PXE &amp; VM</h1>
-      <p class="page-subtitle">Menus iPXE servis sur ton réseau local, VM de test VirtualBox / VMware, diagnostic réseau et trousses hors ligne</p>
-    </div>
+    <PageHeader subtitle="Menus iPXE servis sur ton réseau local, VM de test VirtualBox / VMware, diagnostic réseau et trousses hors ligne" />
 
     <NCard>
       <div class="bl-banner">
@@ -67,6 +65,5 @@ function testPort(target: { host: string; port: number }) {
 
 <style scoped>
 .boot-lab-page { display: flex; flex-direction: column; gap: 16px; }
-.page-header h1 { font-size: 24px; font-weight: 700; }
 .page-subtitle { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 </style>

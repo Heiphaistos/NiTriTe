@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "RestorePointsPage" });
 import { ref, computed, onMounted } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
@@ -9,7 +11,7 @@ import NButton from "@/components/ui/NButton.vue";
 import NBadge from "@/components/ui/NBadge.vue";
 import NSkeleton from "@/components/ui/NSkeleton.vue";
 import { useNotificationStore } from "@/stores/notifications";
-import { Shield, RefreshCw, Plus, Clock, CheckCircle2, AlertTriangle, RotateCcw, Trash2, User, Bot } from "lucide-vue-next";
+import { Shield, RefreshCw, Plus, Clock, CheckCircle2, RotateCcw, Trash2, User, Bot } from "lucide-vue-next";
 
 const notify = useNotificationStore();
 
@@ -147,21 +149,13 @@ onMounted(load);
 
 <template>
   <div class="rp-page">
-    <div class="page-header">
-      <div class="header-icon"><Shield :size="22" /></div>
-      <div>
-        <h1>Points de Restauration</h1>
-        <p class="subtitle">Créer et consulter les points de restauration système Windows</p>
-      </div>
+    <PageHeader subtitle="Créer et consulter les points de restauration système Windows">
       <NButton variant="ghost" size="sm" :loading="loading" @click="load" style="margin-left:auto">
         <RefreshCw :size="13" /> Actualiser
       </NButton>
-    </div>
+    </PageHeader>
 
-    <div class="warning-banner">
-      <AlertTriangle :size="14" />
-      <span>La création d'un point de restauration nécessite les droits administrateur et la Protection du Système activée.</span>
-    </div>
+    <NNotice tone="warning">La création d'un point de restauration nécessite les droits administrateur et la Protection du Système activée.</NNotice>
 
     <!-- Créer un point -->
     <NCard>
@@ -255,11 +249,8 @@ onMounted(load);
 
 <style scoped>
 .rp-page { display: flex; flex-direction: column; gap: 14px; }
-.page-header { display: flex; align-items: center; gap: 12px; }
-.header-icon { width: 42px; height: 42px; border-radius: var(--radius-lg); background: var(--success-muted); display: flex; align-items: center; justify-content: center; color: var(--success); flex-shrink: 0; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
-.warning-banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--warning-muted); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); border-radius: var(--radius-md); font-size: 12px; color: var(--warning); }
 .section-header { display: flex; align-items: center; gap: 8px; }
 .create-row { display: flex; gap: 10px; align-items: center; }
 .desc-input { flex: 1; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text-primary); font-size: 13px; font-family: inherit; outline: none; transition: border-color .15s; }

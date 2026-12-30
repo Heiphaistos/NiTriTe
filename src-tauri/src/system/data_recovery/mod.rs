@@ -3,6 +3,7 @@
 pub mod shadow_vss;
 pub mod disk_recovery;
 pub mod backup_folders;
+pub mod usn;
 
 pub use shadow_vss::*;
 pub use disk_recovery::*;
