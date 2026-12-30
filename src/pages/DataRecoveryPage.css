@@ -49,12 +49,6 @@
 .tab-badge-warn { background: var(--warning-muted); color: var(--warning); }
 
 /* Recycle banner */
-.recycle-info-banner {
-  display:flex; align-items:center; gap:8px; padding:10px 14px;
-  background: var(--success-muted); color: var(--success); border: 1px solid color-mix(in srgb,var(--success) 30%,transparent);
-  border-radius: var(--radius-md); font-size:12px; margin-bottom:8px;
-}
-
 /* Shadow icon */
 .shadow-icon { width:32px; height:32px; border-radius:var(--radius-md); background:var(--accent-muted); display:flex; align-items:center; justify-content:center; color:var(--accent-primary); flex-shrink:0; }
 .shadow-meta-row { display:flex; align-items:center; gap:6px; }

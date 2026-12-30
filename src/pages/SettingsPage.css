@@ -274,16 +274,6 @@
 .about-row span:first-child { color: var(--text-muted); }
 .about-row span:last-child  { color: var(--text-primary); font-weight: 500; }
 
-.about-beta-notice {
-  margin-top: 8px;
-  font-size: 11px;
-  color: var(--warning);
-  background: var(--warning-muted, rgba(234,179,8,.12));
-  border: 1px solid var(--warning, #eab308);
-  border-radius: var(--radius-sm);
-  padding: 4px 10px;
-  display: inline-block;
-}
 .about-link {
   color: var(--accent-primary);
   text-decoration: none;

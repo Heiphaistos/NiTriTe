@@ -286,7 +286,7 @@ async function runWipe() {
           <input v-model.number="wipeDiskIndex" type="number" min="0" placeholder="Index disque (0, 1, 2...)" class="form-input" />
           <select v-model="wipeMethod" class="form-select">
             <option value="quick">Rapide (clean)</option>
-            <option value="secure">Sécurisé (zeros - lent)</option>
+            <option value="secure">Sécurisé (zéros - lent)</option>
           </select>
         </div>
         <div class="tool-actions">

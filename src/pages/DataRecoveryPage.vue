@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
 import { usePageTab } from "@/composables/usePageTab";
 import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DataRecoveryPage" });
@@ -19,7 +20,7 @@ import {
   Database, RefreshCw, RotateCcw, Clock, Trash2,
   FileText, CheckCircle, Folder, Search,
   Save, CheckSquare, Square, FolderOpen, HardDrive, GitCompare, Filter,
-  Shield, Lightbulb, Plus,
+  Lightbulb, Plus,
 } from "lucide-vue-next";
 
 const notify = useNotificationStore();
@@ -653,10 +654,7 @@ onMounted(async () => {
         <p class="hint">Aucun fichier supprimé récemment à restaurer</p>
       </div>
       <div v-else>
-        <div class="recycle-info-banner">
-          <Shield :size="13" />
-          <span>{{ recycleFiles.length }} fichier(s) supprimé(s) récupérables. Cliquez "Restaurer" pour les remettre à leur emplacement d'origine.</span>
-        </div>
+        <NNotice tone="success">{{ recycleFiles.length }} fichier(s) supprimé(s) récupérables. Cliquez « Restaurer » pour les remettre à leur emplacement d'origine.</NNotice>
         <div class="files-table files-table-simple">
           <div class="file-row-simple header-row">
             <span>Nom</span><span>Taille</span><span>Supprimé le</span><span></span>

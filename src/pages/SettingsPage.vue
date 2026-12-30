@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
 import { usePageTab } from "@/composables/usePageTab";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import UiModelPicker from "@/components/shared/UiModelPicker.vue";
@@ -603,9 +604,7 @@ const tabs: { id: Tab; label: string; icon: Component }[] = [
             <div class="about-badge">v{{ appVersion }} — BETA</div>
             <p class="about-name">Nitrite 2.0</p>
             <p class="about-sub">Outil de diagnostic et maintenance Windows</p>
-            <div class="about-beta-notice">
-              Application en version bêta — des bugs peuvent survenir.
-            </div>
+            <NNotice tone="warning">Application en version bêta — des bugs peuvent survenir.</NNotice>
             <div class="btn-group">
               <button class="size-btn" :disabled="majEnCours" @click="verifierMaj">
                 {{ majEnCours ? "Vérification…" : "Vérifier les mises à jour" }}
