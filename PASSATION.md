@@ -61,7 +61,7 @@ Unitaires : 732 tests Rust + 304 vitest + 56 Playwright, verts.
 
 Corrigé : en-tête unique sur toutes les pages, un seul nom par fonction, onglets ouvrables par lien, accents. Règles et reste à faire dans le document.
 
-CI : l'échec de « Unit Tests » venait de deux vulnérabilités réelles (zbus RUSTSEC-2026-0740, zvariant RUSTSEC-2026-0741), corrigées dans `Cargo.lock`. « Build NiTriTe Agent » échoue toujours : version de l'agent 8.235.0 contre 8.242.0, puis 7 erreurs de compilation une fois la version alignée.
+CI : l'échec de « Unit Tests » venait de deux vulnérabilités réelles (zbus RUSTSEC-2026-0740, zvariant RUSTSEC-2026-0741), corrigées dans `Cargo.lock`. « Build NiTriTe Agent » : corrigé. Version alignée (8.242.0), dépendance `fips204` et features Windows ajoutées à l'agent, et la cale tauri complétée (`Manager::webview_windows`, `WindowEvent`, `Builder::build`/`App::run`). Le backend compile de nouveau contre la cale.
 
 ### (Référence) Principe : organisation par tâche (« ce que je viens faire »), pas par technique.
 
