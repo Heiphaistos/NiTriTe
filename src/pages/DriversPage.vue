@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
 import { usePageTab } from "@/composables/usePageTab";
 import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "DriversPage" });
@@ -20,7 +21,7 @@ import { useNotificationStore } from "@/stores/notifications";
 import {
   Cpu, RefreshCw, Download, FileSpreadsheet, FileText,
   FolderOpen, ExternalLink, CheckCircle, XCircle,
-  AlertTriangle, ToggleLeft, ToggleRight, RotateCcw, Zap, ScanSearch,
+  ToggleLeft, ToggleRight, RotateCcw, Zap, ScanSearch,
 } from "lucide-vue-next";
 
 type MainTab = "list" | "diagnostics";
@@ -414,13 +415,10 @@ onMounted(() => {
     <template v-if="mainTab === 'list'">
 
     <!-- Bandeau d'alerte drivers problématiques -->
-    <div v-if="!loading && problematicDrivers.length > 0" class="alert-banner">
-      <AlertTriangle :size="16" class="alert-icon" />
-      <span>
-        <strong>{{ problematicDrivers.length }} driver(s) problématique(s) détecté(s)</strong>
-        — {{ problematicDrivers.map(d => d.displayName).join(", ") }}
-      </span>
-    </div>
+    <NNotice v-if="!loading && problematicDrivers.length > 0" tone="danger" top>
+      <strong>{{ problematicDrivers.length }} pilote(s) problématique(s) détecté(s)</strong>
+      — {{ problematicDrivers.map(d => d.displayName).join(", ") }}
+    </NNotice>
 
     <!-- Recommended Drivers -->
     <NCard>
@@ -600,22 +598,7 @@ onMounted(() => {
 .section-header { display: flex; align-items: center; gap: 8px; }
 
 /* Bandeau alerte drivers problématiques */
-.alert-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  color: var(--text-primary);
-}
 
-.alert-icon {
-  color: var(--danger);
-  flex-shrink: 0;
-}
 
 .loading-state {
   display: flex;

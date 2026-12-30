@@ -27,4 +27,8 @@ n'était utilisée que par 5 pages, et le volume d'accents manquants était sure
    Mode WinPE ; et l'onglet Diagnostic « Dossiers ».
 3. Contenu des fichiers de sauvegarde (`backup/collector/collectors.rs`) : textes sans
    accents, non touchés car `render.rs` relit une partie de ces sorties.
-4. Bannières d'avertissement : styles encore différents selon les pages.
+4. Bannières d'avertissement : composant commun `components/ui/NNotice.vue`
+   (tons info / warning / danger / success). Migrées : Boot, Points de restauration,
+   Fichier hosts, Pilotes. Restent à migrer, sans urgence : les encarts internes de
+   quelques pages (Settings « beta », DNS « DoH », Assistant IA) et ceux déjà cohérents
+   des panneaux Récupération / Clonage.

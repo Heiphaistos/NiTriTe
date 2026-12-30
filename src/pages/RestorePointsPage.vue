@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 defineOptions({ name: "RestorePointsPage" });
 import { ref, computed, onMounted } from "vue";
@@ -10,7 +11,7 @@ import NButton from "@/components/ui/NButton.vue";
 import NBadge from "@/components/ui/NBadge.vue";
 import NSkeleton from "@/components/ui/NSkeleton.vue";
 import { useNotificationStore } from "@/stores/notifications";
-import { Shield, RefreshCw, Plus, Clock, CheckCircle2, AlertTriangle, RotateCcw, Trash2, User, Bot } from "lucide-vue-next";
+import { Shield, RefreshCw, Plus, Clock, CheckCircle2, RotateCcw, Trash2, User, Bot } from "lucide-vue-next";
 
 const notify = useNotificationStore();
 
@@ -154,10 +155,7 @@ onMounted(load);
       </NButton>
     </PageHeader>
 
-    <div class="warning-banner">
-      <AlertTriangle :size="14" />
-      <span>La création d'un point de restauration nécessite les droits administrateur et la Protection du Système activée.</span>
-    </div>
+    <NNotice tone="warning">La création d'un point de restauration nécessite les droits administrateur et la Protection du Système activée.</NNotice>
 
     <!-- Créer un point -->
     <NCard>
@@ -253,7 +251,6 @@ onMounted(load);
 .rp-page { display: flex; flex-direction: column; gap: 14px; }
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
-.warning-banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--warning-muted); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); border-radius: var(--radius-md); font-size: 12px; color: var(--warning); }
 .section-header { display: flex; align-items: center; gap: 8px; }
 .create-row { display: flex; gap: 10px; align-items: center; }
 .desc-input { flex: 1; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text-primary); font-size: 13px; font-family: inherit; outline: none; transition: border-color .15s; }

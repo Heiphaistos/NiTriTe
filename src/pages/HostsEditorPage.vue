@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, computed, onMounted } from "vue";
 import { invoke } from "@/utils/invoke";
@@ -10,8 +11,7 @@ import NSkeleton from "@/components/ui/NSkeleton.vue";
 import { useNotificationStore } from "@/stores/notifications";
 import {
   Globe, Plus, Trash2, Eye, EyeOff, Save,
-  RefreshCw, AlertTriangle,
-} from "lucide-vue-next";
+  RefreshCw, } from "lucide-vue-next";
 
 const notify = useNotificationStore();
 
@@ -120,10 +120,7 @@ onMounted(loadEntries);
       </div>
     </PageHeader>
 
-    <div class="info-banner">
-      <AlertTriangle :size="14" />
-      <span>Modifications nécessitent les droits administrateur. Faites une sauvegarde avant toute modification.</span>
-    </div>
+    <NNotice tone="warning">Les modifications nécessitent les droits administrateur. Faites une sauvegarde avant toute modification.</NNotice>
 
     <!-- Ajouter une entrée -->
     <NCard>
@@ -194,11 +191,6 @@ onMounted(loadEntries);
 .hosts-page { display: flex; flex-direction: column; gap: 14px; }
 .subtitle { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
 .header-actions { display: flex; gap: 8px; }
-.info-banner {
-  display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px;
-  background: var(--warning-muted); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
-  border-radius: var(--radius-md); font-size: 12px; color: var(--warning);
-}
 .section-header { display: flex; align-items: center; gap: 8px; width: 100%; }
 .add-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .host-input {

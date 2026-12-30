@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NNotice from "@/components/ui/NNotice.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import { ref, onMounted } from "vue";
 import { confirm } from "@tauri-apps/plugin-dialog";
@@ -9,7 +10,7 @@ import NButton from "@/components/ui/NButton.vue";
 import NBadge from "@/components/ui/NBadge.vue";
 import NSkeleton from "@/components/ui/NSkeleton.vue";
 import { useNotificationStore } from "@/stores/notifications";
-import { Server, Star, Clock, RefreshCw, AlertTriangle, Shield, Pencil, Check, X, Settings } from "lucide-vue-next";
+import { Server, Star, Clock, RefreshCw, Shield, Pencil, Check, X, Settings } from "lucide-vue-next";
 
 const notify = useNotificationStore();
 
@@ -196,10 +197,7 @@ onMounted(load);
       </div>
     </PageHeader>
 
-    <div class="warning-banner">
-      <AlertTriangle :size="14" />
-      <span>Modifier la configuration de démarrage peut rendre le système inopérant. Procédez avec précaution.</span>
-    </div>
+    <NNotice tone="danger">Modifier la configuration de démarrage peut rendre le système inopérant. Procédez avec précaution.</NNotice>
 
     <!-- Boot time -->
     <div v-if="config?.last_boot_time_secs && config.last_boot_time_secs > 0" class="boot-time-banner">
@@ -334,7 +332,6 @@ onMounted(load);
 h1 { font-size: 22px; font-weight: 700; }
 .subtitle { font-size: 12px; color: var(--text-muted); }
 .header-actions { margin-left: auto; display: flex; gap: 6px; }
-.warning-banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--danger-muted); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); border-radius: var(--radius-md); font-size: 12px; color: var(--danger); }
 .boot-time-banner { display: flex; gap: 8px; align-items: center; padding: 8px 14px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 12px; color: var(--text-secondary); }
 .section-header { display: flex; align-items: center; gap: 8px; }
 .entries-list { display: flex; flex-direction: column; gap: 8px; }
