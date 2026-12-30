@@ -27,15 +27,15 @@ const sections: DocSection[] = [
     title: "Premiers pas",
     icon: Rocket,
     content: [
-      { type: "text", value: "Bienvenue dans NiTriTe, votre outil de maintenance systeme tout-en-un." },
-      { type: "text", value: "Au lancement, le Tableau de bord affiche un apercu de l'etat de votre systeme : CPU, RAM, disque et reseau." },
+      { type: "text", value: "Bienvenue dans NiTriTe, votre outil de maintenance système tout-en-un." },
+      { type: "text", value: "Au lancement, le Tableau de bord affiche un aperçu de l'état de votre système : CPU, RAM, disque et réseau." },
       { type: "list", value: [
         "Utilisez le menu latéral pour naviguer entre les différentes sections",
         "Cliquez sur le nom d'une catégorie pour replier/déplier le groupe",
         "Le bouton en haut de la sidebar permet de la replier complètement",
         "Utilisez Ctrl+K pour ouvrir la recherche rapide de pages",
       ] },
-      { type: "tip", value: "Commencez par un Diagnostic complet pour obtenir un etat des lieux detaille de votre materiel." },
+      { type: "tip", value: "Commencez par un Diagnostic complet pour obtenir un état des lieux détaillé de votre matériel." },
     ],
   },
   {
@@ -43,14 +43,14 @@ const sections: DocSection[] = [
     title: "Tableau de bord",
     icon: BarChart3,
     content: [
-      { type: "text", value: "Le Tableau de bord est le point d'entree de l'application. Il affiche les metriques systeme essentielles en temps reel." },
+      { type: "text", value: "Le Tableau de bord est le point d'entrée de l'application. Il affiche les métriques système essentielles en temps réel." },
       { type: "list", value: [
         "Score de santé global (0-100) calculé à partir du CPU, RAM et disque",
         "Graphiques en temps réel de l'utilisation des ressources",
         "Alertes automatiques si un seuil critique est dépassé",
         "Accès rapide aux actions les plus courantes (diagnostic, nettoyage, terminal)",
       ] },
-      { type: "text", value: "Un score superieur a 80 indique un systeme en bonne sante. En dessous de 50, des actions correctives sont recommandees." },
+      { type: "text", value: "Un score supérieur à 80 indique un système en bonne santé. En dessous de 50, des actions correctives sont recommandées." },
     ],
   },
   {
@@ -58,7 +58,7 @@ const sections: DocSection[] = [
     title: "Diagnostic système",
     icon: Stethoscope,
     content: [
-      { type: "text", value: "La page Diagnostic analyse en profondeur votre materiel via WMI (Windows Management Instrumentation)." },
+      { type: "text", value: "La page Diagnostic analyse en profondeur votre matériel via WMI (Windows Management Instrumentation)." },
       { type: "list", value: [
         "Processeur : modèle, fréquence, nombre de cœurs/threads, architecture",
         "Mémoire RAM : capacité totale, type (DDR4/DDR5), fréquence, slots",
@@ -67,7 +67,7 @@ const sections: DocSection[] = [
         "Carte mère : fabricant, modèle, version BIOS",
         "Réseau : adaptateurs, IP, MAC, débit",
       ] },
-      { type: "tip", value: "Exportez les resultats au format JSON pour archivage ou partage avec un technicien." },
+      { type: "tip", value: "Exportez les résultats au format JSON pour archivage ou partage avec un technicien." },
     ],
   },
   {
@@ -75,14 +75,14 @@ const sections: DocSection[] = [
     title: "Monitoring temps réel",
     icon: Monitor,
     content: [
-      { type: "text", value: "Le Monitoring affiche les metriques systeme en temps reel avec un rafraichissement configurable." },
+      { type: "text", value: "Le Monitoring affiche les métriques système en temps réel avec un rafraîchissement configurable." },
       { type: "list", value: [
         "Utilisation CPU et RAM en pourcentage avec graphique",
         "Top processus consommateurs triés par usage CPU/RAM",
         "Débit réseau entrant/sortant en temps réel",
         "Espace disque utilisé sur chaque partition",
       ] },
-      { type: "text", value: "L'intervalle de rafraichissement peut etre ajuste dans les Parametres (500ms a 5000ms)." },
+      { type: "text", value: "L'intervalle de rafraîchissement peut être ajusté dans les Paramètres (500 ms à 5000 ms)." },
       { type: "warning", value: "Un intervalle trop court (< 500ms) peut impacter les performances sur les machines anciennes." },
     ],
   },
@@ -91,7 +91,7 @@ const sections: DocSection[] = [
     title: "Réseau",
     icon: Globe,
     content: [
-      { type: "text", value: "La page Reseau fournit une vue complete de votre configuration reseau." },
+      { type: "text", value: "La page Réseau fournit une vue complète de votre configuration réseau." },
       { type: "list", value: [
         "Vue d'ensemble : nom d'hôte, domaine, adaptateurs actifs",
         "Adresses IP (IPv4/IPv6), masque, passerelle",
@@ -105,14 +105,14 @@ const sections: DocSection[] = [
     title: "Installation d'applications",
     icon: Download,
     content: [
-      { type: "text", value: "NiTriTe propose plus de 700 applications organisees en 29 categories, installables via WinGet." },
+      { type: "text", value: "NiTriTe propose plus de 700 applications organisées en 29 catégories, installables via WinGet." },
       { type: "list", value: [
         "Recherchez par nom ou filtrez par catégorie (Navigateurs, Bureautique, Dev...)",
         "Cliquez sur 'Installer' pour lancer l'installation silencieuse",
         "La progression est affichée en temps réel dans les logs",
         "Master Install : sélectionnez plusieurs apps et installez-les en un clic",
       ] },
-      { type: "warning", value: "WinGet doit etre installe sur le systeme. NiTriTe verifie automatiquement sa presence." },
+      { type: "warning", value: "WinGet doit être installé sur le système. NiTriTe vérifie automatiquement sa présence." },
       { type: "tip", value: "Utilisez Master Install pour configurer rapidement un nouveau PC de travail." },
     ],
   },
@@ -128,7 +128,7 @@ const sections: DocSection[] = [
         "Lancez l'application directement depuis la page Portables",
         "Idéal pour les clés USB de dépannage",
       ] },
-      { type: "text", value: "18 applications portables sont referencees : outils systeme (Sysinternals, CPU-Z, GPU-Z...), reseau (PuTTY, WinSCP...), multimedia (VLC) et utilitaires." },
+      { type: "text", value: "18 applications portables sont référencées : outils système (Sysinternals, CPU-Z, GPU-Z...), réseau (PuTTY, WinSCP...), multimedia (VLC) et utilitaires." },
     ],
   },
   {
@@ -136,7 +136,7 @@ const sections: DocSection[] = [
     title: "Maintenance & Optimisation",
     icon: Wrench,
     content: [
-      { type: "text", value: "Les outils de maintenance permettent de garder votre systeme propre et performant." },
+      { type: "text", value: "Les outils de maintenance permettent de garder votre système propre et performant." },
       { type: "list", value: [
         "Nettoyage : fichiers temporaires, corbeille, cache navigateur",
         "Drivers : liste complète avec export CSV, détection des pilotes obsolètes",
@@ -151,7 +151,7 @@ const sections: DocSection[] = [
     title: "Sauvegarde système",
     icon: Save,
     content: [
-      { type: "text", value: "La page Sauvegarde permet de creer des copies de securite de la configuration systeme." },
+      { type: "text", value: "La page Sauvegarde permet de créer des copies de sécurité de la configuration système." },
       { type: "list", value: [
         "Applications installées (liste complète)",
         "Configuration des pilotes",
@@ -162,7 +162,7 @@ const sections: DocSection[] = [
         "Favoris navigateur (Chrome, Edge, Brave)",
         "Clé de licence Windows",
       ] },
-      { type: "text", value: "Les sauvegardes sont stockees dans le dossier backups/ au format JSON avec horodatage." },
+      { type: "text", value: "Les sauvegardes sont stockées dans le dossier backups/ au format JSON avec horodatage." },
     ],
   },
   {
@@ -170,29 +170,29 @@ const sections: DocSection[] = [
     title: "Terminal & Scripts",
     icon: Terminal,
     content: [
-      { type: "text", value: "Le Terminal integre permet d'executer des commandes systeme sans ouvrir cmd.exe." },
+      { type: "text", value: "Le Terminal intégré permet d'exécuter des commandes système sans ouvrir cmd.exe." },
       { type: "list", value: [
         "Historique de commandes navigable avec les flèches haut/bas",
         "Affichage stdout et stderr avec coloration",
         "133 scripts pré-intégres organisés en 11 catégories",
       ] },
-      { type: "text", value: "Categories de scripts : Diagnostic, Drivers, Nettoyage, Performance, Registre, Reparation, Reseau, Sauvegardes, Securite, Tweaks, Utilisateurs." },
-      { type: "warning", value: "Certains scripts necessitent des droits administrateur pour fonctionner correctement." },
+      { type: "text", value: "Catégories de scripts : Diagnostic, Drivers, Nettoyage, Performance, Registre, Réparation, Réseau, Sauvegardes, Sécurité, Tweaks, Utilisateurs." },
+      { type: "warning", value: "Certains scripts nécessitent des droits administrateur pour fonctionner correctement." },
     ],
   },
   {
     id: "ia",
-    title: "Agent IA (Ollama)",
+    title: "Assistant IA (Ollama)",
     icon: Bot,
     content: [
-      { type: "text", value: "L'Agent IA est un assistant conversationnel base sur Ollama qui diagnostique et resout les problemes." },
+      { type: "text", value: "L'Assistant IA est un assistant conversationnel basé sur Ollama qui diagnostique et résout les problèmes." },
       { type: "list", value: [
         "Décrivez votre problème en langage naturel",
         "L'IA propose des solutions adaptées à votre contexte système",
         "Exécution de commandes système sécurisées avec confirmation",
         "Deux moteurs au choix, 100 % locaux et gratuits : llama.cpp portable (par défaut, rien à installer) ou Ollama (http://localhost:11434)",
       ] },
-      { type: "tip", value: "Pour Ollama : configurez l'URL et le modele dans les Parametres, puis choisissez « Ollama » en haut de la page Agent IA." },
+      { type: "tip", value: "Pour Ollama : configurez l'URL et le modèle dans les Paramètres, puis choisissez « Ollama » en haut de la page Assistant IA." },
     ],
   },
   {
@@ -200,7 +200,7 @@ const sections: DocSection[] = [
     title: "Sécurité",
     icon: Shield,
     content: [
-      { type: "text", value: "NiTriTe integre des outils de securite pour proteger votre systeme." },
+      { type: "text", value: "NiTriTe intègre des outils de sécurité pour protéger votre système." },
       { type: "list", value: [
         "Scan antivirus via Windows Defender (rapide ou complet)",
         "Vérification du statut de la protection en temps réel",
