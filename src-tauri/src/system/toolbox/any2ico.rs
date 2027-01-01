@@ -2,6 +2,7 @@
 //! en PNG ; le conteneur ICO (PNG intégrés, accepté depuis Vista) est assemblé ici.
 use super::util::{err, run};
 use crate::error::NiTriTeError;
+use crate::utils::ps::PsEsc;
 use std::path::Path;
 
 pub const SIZES: [u32; 6] = [16, 32, 48, 64, 128, 256];
@@ -23,7 +24,7 @@ pub fn build_ico(frames: &[(u32, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-fn ps_quote(p: &str) -> String { format!("'{}'", p.replace('\'', "''")) }
+fn ps_quote(p: &str) -> String { format!("'{}'", p.ps_esc()) }
 
 fn check_paths(src: &str, dst: &str) -> Result<(), NiTriTeError> {
     if !Path::new(src).is_file() { return Err(err("fichier source introuvable")); }
@@ -68,6 +69,11 @@ pub async fn image_to_ico(src: String, dst: String, sizes: Vec<u32>) -> Result<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typographic_quote_cannot_leave_the_string() {
+        assert_eq!(ps_quote("é’; calc ;‘.png"), "'é’’; calc ;‘‘.png'");
+    }
 
     #[test]
     fn ico_header_and_offsets() {
