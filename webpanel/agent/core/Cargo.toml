@@ -37,6 +37,7 @@ base64 = "0.23"
 semver = "1"
 sysinfo = "0.39"
 tokio.workspace = true
+fips204 = { version = "0.5", default-features = false, features = ["ml-dsa-65"] }
 reqwest = { version = "0.13", features = ["json", "stream", "blocking"] }
 serde.workspace = true
 serde_json.workspace = true
