@@ -165,7 +165,8 @@ pub fn repair_profile_with(_: &RepairOptions, _: &mut dyn FnMut(&str)) -> Result
 pub(crate) fn create_profile(sid: &str, user: &str) -> Result<PathBuf, String> {
     let w = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let (sid_w, user_w) = (w(sid), w(user));
-    let mut buf = vec![0u16; 520];
+    // MAX_PATH au plus : au-delà, Windows refuse l'appel (0x800706F7).
+    let mut buf = vec![0u16; 260];
     // SAFETY: pointeurs vers tampons UTF-16 terminés par 0, valides pendant l'appel ; cch = taille du tampon.
     let hr = unsafe { CreateProfile(sid_w.as_ptr(), user_w.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) };
     if hr < 0 {

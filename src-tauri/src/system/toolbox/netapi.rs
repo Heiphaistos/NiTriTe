@@ -45,7 +45,7 @@ extern "system" {
     pub fn NetUserSetInfo(server: *const u16, name: *const u16, level: u32, buf: *const u8, parm_err: *mut u32) -> u32;
     pub fn NetLocalGroupAddMembers(server: *const u16, group: *const u16, level: u32, buf: *const u8, count: u32) -> u32;
     pub fn NetLocalGroupDelMembers(server: *const u16, group: *const u16, level: u32, buf: *const u8, count: u32) -> u32;
-    pub fn NetLocalGroupGetMembers(server: *const u16, group: *const u16, level: u32, buf: *mut *mut u8, max: u32, read: *mut u32, total: *mut u32, resume: *mut u32) -> u32;
+    pub fn NetLocalGroupGetMembers(server: *const u16, group: *const u16, level: u32, buf: *mut *mut u8, max: u32, read: *mut u32, total: *mut u32, resume: *mut usize) -> u32;
     pub fn NetApiBufferFree(buf: *mut c_void) -> u32;
 }
 

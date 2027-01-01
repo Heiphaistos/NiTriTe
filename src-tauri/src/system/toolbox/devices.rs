@@ -4,6 +4,7 @@ use super::util::{err, ps_json, run};
 use crate::error::NiTriTeError;
 use serde::Serialize;
 use serde_json::Value;
+use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
 
 #[derive(Serialize)]
 pub struct ActionResult {
@@ -38,7 +39,10 @@ pub fn act(action: &str, ids: &[String]) -> Result<ActionResult, NiTriTeError> {
     if ids.iter().any(|i| !is_instance_id(i)) { return Err(err("identifiant de périphérique invalide")); }
     let mut r = ActionResult { ok: vec![], failed: vec![] };
     for id in ids {
+        // pnputil rend 0 même quand l'appareil n'existe pas.
+        let known = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(format!(r"SYSTEM\CurrentControlSet\Enum\{id}")).is_ok();
         match run("pnputil", &[flag, id]) {
+            _ if !known => r.failed.push(id.clone()),
             Ok((0, _)) | Ok((3010, _)) => r.ok.push(id.clone()),
             _ => r.failed.push(id.clone()),
         }

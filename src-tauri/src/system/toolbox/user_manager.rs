@@ -40,7 +40,7 @@ fn check(code: u32, what: &str) -> Result<(), NiTriTeError> {
 fn group_members(rid: u32) -> Vec<String> {
     let Some(group) = builtin_name(rid) else { return vec![] };
     let g = wide(&group);
-    let (mut buf, mut read, mut total, mut resume) = (std::ptr::null_mut::<u8>(), 0u32, 0u32, 0usize as u32);
+    let (mut buf, mut read, mut total, mut resume) = (std::ptr::null_mut::<u8>(), 0u32, 0u32, 0usize);
     // SAFETY: niveau 3 = tableau de LocalGroupMembersInfo3 ; tampon libéré par NetApiBufferFree.
     let mut out = vec![];
     unsafe {
@@ -144,8 +144,8 @@ fn member_op(add: bool, rid: u32, user: &str) -> Result<(), NiTriTeError> {
         if add { NetLocalGroupAddMembers(std::ptr::null(), g.as_ptr(), 3, (&m as *const LocalGroupMembersInfo3).cast(), 1) }
         else { NetLocalGroupDelMembers(std::ptr::null(), g.as_ptr(), 3, (&m as *const LocalGroupMembersInfo3).cast(), 1) }
     };
-    // 1378 = déjà membre, 1387 = pas membre : sans conséquence.
-    if code == 1378 || code == 1387 { return Ok(()); }
+    // Ajout d'un membre déjà présent (1378), retrait d'un non-membre (1377) : rien à faire.
+    if code == if add { 1378 } else { 1377 } { return Ok(()); }
     check(code, "changement de groupe")
 }
 
@@ -169,7 +169,7 @@ pub fn set_privilege(name: &str, kind: &str) -> Result<(), NiTriTeError> {
 const FORBIDDEN: &[char] = &['/', '\\', '[', ']', ':', '|', '<', '>', '+', '=', ';', '?', '*', ','];
 
 pub fn valid_username(n: &str) -> bool {
-    !n.is_empty() && n.len() <= 20 && !n.ends_with('.') && !n.contains(FORBIDDEN) && !n.chars().any(char::is_control)
+    !n.is_empty() && n.encode_utf16().count() <= 20 && !n.ends_with('.') && !n.contains(FORBIDDEN) && !n.chars().any(char::is_control)
 }
 
 pub fn create_user(name: &str, password: &str, admin: bool) -> Result<(), NiTriTeError> {
@@ -228,6 +228,7 @@ mod tests {
     #[test]
     fn username_rules() {
         assert!(valid_username("jean.dupont"));
+        assert!(valid_username(&"é".repeat(20)));
         assert!(!valid_username("jean."));
         assert!(!valid_username("a/b"));
         assert!(!valid_username(""));
