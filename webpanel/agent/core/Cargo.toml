@@ -3,7 +3,7 @@
 # dans le code de NiTriTe renvoie donc la bonne version. Le script
 # scripts/sync-version met la version a jour.
 name = "nitrite"
-version = "8.235.0"
+version = "8.243.0"
 edition.workspace = true
 license.workspace = true
 publish = false
@@ -37,6 +37,7 @@ base64 = "0.23"
 semver = "1"
 sysinfo = "0.39"
 tokio.workspace = true
+fips204 = { version = "0.5", default-features = false, features = ["ml-dsa-65"] }
 reqwest = { version = "0.13", features = ["json", "stream", "blocking"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -62,6 +63,12 @@ windows = { version = "0.62", features = [
   "Win32_System_Com",
   "Win32_System_SystemInformation",
   "Win32_Globalization",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
 ] }
 
 [lints.rust]

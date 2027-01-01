@@ -36,6 +36,7 @@ export const navDescriptions: Record<string, string> = {
   "backup": "Sauvegarder fichiers et profils",
   "data-recovery": "Récupérer des fichiers supprimés",
   "clone": "Cloner un disque ou un système",
+  "toolbox": "Gros dossiers, doublons, réparation d'extensions",
   "network": "Connexions, IP, tests et diagnostics",
   "dns-switcher": "Changer de serveurs DNS",
   "wifi-analyzer": "Réseaux Wi-Fi et canaux",

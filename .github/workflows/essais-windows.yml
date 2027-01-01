@@ -1,0 +1,36 @@
+name: Essais Windows (machine jetable)
+
+# Essais Rust sur un vrai Windows, dont les essais destructifs (comptes, profils, registre) :
+# la machine hebergee par GitHub est detruite apres le travail. Jamais sur un runner auto-heberge.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["src-tauri/**", ".github/workflows/essais-windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  essais:
+    name: Essais Rust et destructifs
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - name: Compilation des essais
+        working-directory: src-tauri
+        run: cargo test --lib --no-run
+      - name: Essais destructifs
+        working-directory: src-tauri
+        run: cargo test --lib -- --ignored sandbox_ --test-threads=1
+      - name: Essais normaux
+        working-directory: src-tauri
+        run: cargo test --lib

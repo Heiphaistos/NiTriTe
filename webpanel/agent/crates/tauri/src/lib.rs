@@ -9,7 +9,7 @@
 //!   (`inventory`) avec un adaptateur JSON -> arguments -> JSON ;
 //! - `Emitter::emit` publie sur un bus d'evenements que le serveur relaie en
 //!   WebSocket au navigateur ;
-//! - `Builder::run` confie la main au serveur HTTP enregistre par l'agent
+//! - `App::run` confie la main au serveur HTTP enregistre par l'agent
 //!   (`set_runner`), avec la liste blanche des commandes de
 //!   `generate_handler!` — la meme que dans l'application native.
 
@@ -104,6 +104,25 @@ impl AppHandle {
         std::process::exit(code);
     }
 }
+
+/// Fenetre web : il n'y en a aucune cote agent, donc aucun evenement.
+pub struct WebviewWindow;
+
+impl WebviewWindow {
+    pub fn on_window_event<F: Fn(&WindowEvent) + Send + 'static>(&self, _f: F) {}
+}
+
+pub enum WindowEvent {
+    Destroyed,
+}
+
+pub trait Manager {
+    fn webview_windows(&self) -> HashMap<String, WebviewWindow> {
+        HashMap::new()
+    }
+}
+
+impl Manager for AppHandle {}
 
 // ── Etat gere (`Builder::manage` / `tauri::State`) ────────────────────────────
 
@@ -236,17 +255,28 @@ impl Builder {
         self
     }
 
-    pub fn run<C>(self, _context: C) -> Result<()> {
+    pub fn build<C>(self, _context: C) -> Result<App> {
         if let Some(h) = self.handler {
             allowed().write().unwrap().extend(h.names);
         }
-        match RUNNER.get() {
-            Some(run) => {
-                run();
-                Ok(())
-            }
-            None => Err(Error("aucun serveur enregistre (tauri::set_runner)".into())),
-        }
+        RUNNER
+            .get()
+            .map(|run| App { run: *run })
+            .ok_or_else(|| Error("aucun serveur enregistre (tauri::set_runner)".into()))
+    }
+}
+
+#[derive(Debug)]
+pub struct App {
+    run: fn(),
+}
+
+pub enum RunEvent {}
+
+impl App {
+    /// Sert jusqu'a l'arret de l'agent ; aucun evenement de fenetre a transmettre.
+    pub fn run<F: FnMut(&AppHandle, RunEvent) + 'static>(self, _callback: F) {
+        (self.run)();
     }
 }
 

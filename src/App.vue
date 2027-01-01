@@ -60,7 +60,7 @@ const router      = useRouter();
 // se rafraîchissent normalement à chaque entrée.
 const persistentPages = [
   "DiagnosticPage", "OptimizationsPage", "MasterInstallPage", "UpdatesPage",
-  "DriversPage", "BackupPage", "UninstallerPage", "ClonePage", "DataRecoveryPage",
+  "DriversPage", "BackupPage", "UninstallerPage", "ClonePage", "DataRecoveryPage", "ToolboxPage",
   "ScanVirusPage", "BenchmarkPage", "CleanerPage", "TurboModePage",
   "DependencyManagerPage", "DuplicateFinderPage", "BigFilesFinderPage",
   "DiskVisualizerPage", "WinPEModePage", "RestorePointsPage", "PortScannerPage",

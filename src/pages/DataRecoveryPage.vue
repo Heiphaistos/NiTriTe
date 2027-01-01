@@ -12,11 +12,12 @@ import RecoveryShadowCompare from "@/components/recovery/RecoveryShadowCompare.v
 import DiskImagerTab from "@/components/recovery/DiskImagerTab.vue";
 import RecoveryTabMft from "@/components/recovery/RecoveryTabMft.vue";
 import RecoveryTabBackup from "@/components/recovery/RecoveryTabBackup.vue";
+import RecoveryTabProfileFix from "@/components/recovery/RecoveryTabProfileFix.vue";
 import {
   Database, RefreshCw, RotateCcw, Clock, Trash2,
   FileText, CheckCircle, Folder, Search,
   Save, CheckSquare, Square, FolderOpen, HardDrive, GitCompare, Filter,
-  Shield, Lightbulb, Plus,
+  Shield, Lightbulb, Plus, UserCog,
 } from "lucide-vue-next";
 
 const notify = useNotificationStore();
@@ -72,7 +73,7 @@ interface RecoveredFile {
 interface RestoreResult { success: boolean; message: string; restored_path: string; }
 interface BatchRestoreResult { success: boolean; restored_count: number; failed_count: number; message: string; }
 
-type Tab = "shadow" | "recycle" | "mft" | "backup" | "disk" | "image" | "rapport";
+type Tab = "shadow" | "recycle" | "mft" | "backup" | "profilefix" | "disk" | "image" | "rapport";
 const activeTab = ref<Tab>("shadow");
 
 // ── Image disque / Deep scan / Rapport ────────────────────────────────────────
@@ -404,6 +405,9 @@ onMounted(async () => {
       <button class="tab-btn" :class="{ active: activeTab === 'backup' }" @click="activeTab = 'backup'">
         <Save :size="14" /> Sauvegarde Profil
       </button>
+      <button class="tab-btn" :class="{ active: activeTab === 'profilefix' }" @click="activeTab = 'profilefix'">
+        <UserCog :size="14" /> Réparer Profil
+      </button>
       <button class="tab-btn" :class="{ active: activeTab === 'disk' }" @click="activeTab = 'disk'">
         <HardDrive :size="14" /> Récupération Disque
       </button>
@@ -663,6 +667,11 @@ onMounted(async () => {
     <!-- ══ SAUVEGARDE PROFIL ══ -->
     <div v-if="activeTab === 'backup'" class="tab-content">
       <RecoveryTabBackup />
+    </div>
+
+    <!-- ══ RÉPARATION PROFIL ══ -->
+    <div v-if="activeTab === 'profilefix'" class="tab-content">
+      <RecoveryTabProfileFix />
     </div>
 
     <!-- ══ RÉCUPÉRATION DISQUE ══ -->
