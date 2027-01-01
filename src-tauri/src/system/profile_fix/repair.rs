@@ -2,13 +2,10 @@
 
 use super::{expand_env, RepairOptions, RepairReport, PROFILE_LIST};
 use crate::error::NiTriTeError;
+use crate::system::toolbox::util::run;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use tauri::Emitter;
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[cfg(windows)]
 #[link(name = "userenv")]
@@ -30,16 +27,6 @@ pub(crate) fn store_dir() -> PathBuf {
 /// SID local valide : S-1-5-21-a-b-c-rid, chiffres et tirets seulement (anti-injection reg/robocopy).
 fn valid_sid(s: &str) -> bool {
     s.starts_with("S-1-5-21-") && s.len() < 80 && s.chars().all(|c| c.is_ascii_digit() || c == '-' || c == 'S')
-}
-
-fn run(cmd: &str, args: &[&str]) -> Result<(i32, String), NiTriTeError> {
-    let mut c = Command::new(cmd);
-    c.args(args);
-    #[cfg(windows)]
-    c.creation_flags(CREATE_NO_WINDOW);
-    let o = c.output().map_err(|e| err(format!("{cmd}: {e}")))?;
-    let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-    Ok((o.status.code().unwrap_or(-1), text))
 }
 
 struct Journal<'a> {

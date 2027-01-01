@@ -1,5 +1,6 @@
 //! Utilitaires communs aux outils : exécution sans fenêtre, erreurs.
 use crate::error::NiTriTeError;
+use crate::maintenance::commands::decode_output;
 use std::process::Command;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -15,7 +16,8 @@ pub fn run(cmd: &str, args: &[&str]) -> Result<(i32, String), NiTriTeError> {
     #[cfg(windows)]
     c.creation_flags(0x0800_0000);
     let o = c.output().map_err(|e| err(format!("{cmd}: {e}")))?;
-    let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    // reg, robocopy, pnputil écrivent en codepage OEM : from_utf8_lossy casserait les accents.
+    let text = format!("{}{}", decode_output(&o.stdout), decode_output(&o.stderr));
     Ok((o.status.code().unwrap_or(-1), text))
 }
 
@@ -43,4 +45,21 @@ pub fn is_guid(s: &str) -> bool {
 pub fn sandbox_only() {
     let u = std::env::var("USERNAME").unwrap_or_default();
     assert!(u.eq_ignore_ascii_case("WDAGUtilityAccount"), "test destructif refusé hors Windows Sandbox (utilisateur : {u})");
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn console_output_keeps_accents() {
+        // cmd écrit en OEM dans un tube : « é » y vaut 0x82 (CP850), pas de l'UTF-8.
+        let (code, out) = run("cmd", &["/D", "/C", "echo Hélène à Noël"]).unwrap();
+        assert_eq!((code, out.trim()), (0, "Hélène à Noël"));
+    }
+
+    #[test]
+    fn powershell_json_keeps_accents() {
+        assert_eq!(ps_json("'Élodie Noël' | ConvertTo-Json -Compress").unwrap(), "Élodie Noël");
+    }
 }

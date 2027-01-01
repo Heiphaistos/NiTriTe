@@ -16,34 +16,34 @@ fn sid_of(user: &str) -> String {
 #[ignore]
 fn sandbox_user_lifecycle() {
     sandbox_only();
-    um::create_user("ntrtest1", "Tmp-Pass-12345", false).unwrap();
-    let u = um::list_users().unwrap().into_iter().find(|u| u.name == "ntrtest1").expect("créé");
+    um::create_user("ntrtesté1", "Tmp-Pass-12345", false).unwrap();
+    let u = um::list_users().unwrap().into_iter().find(|u| u.name == "ntrtesté1").expect("créé");
     assert!(!u.is_admin && !u.disabled);
-    um::set_flags("ntrtest1", true, false, true, true, false).unwrap();
-    let u = um::list_users().unwrap().into_iter().find(|u| u.name == "ntrtest1").unwrap();
+    um::set_flags("ntrtesté1", true, false, true, true, false).unwrap();
+    let u = um::list_users().unwrap().into_iter().find(|u| u.name == "ntrtesté1").unwrap();
     assert!(u.disabled && u.password_cant_change && u.password_never_expires);
-    um::set_full_name("ntrtest1", "Test Un").unwrap();
-    um::set_privilege("ntrtest1", "admin").unwrap();
-    assert!(um::list_users().unwrap().iter().any(|u| u.name == "ntrtest1" && u.is_admin));
-    um::set_privilege("ntrtest1", "standard").unwrap();
-    assert!(um::list_users().unwrap().iter().any(|u| u.name == "ntrtest1" && !u.is_admin));
-    um::set_password("ntrtest1", "Autre-Pass-67890").unwrap();
-    um::hide_on_logon("ntrtest1", true).unwrap();
-    assert!(um::list_users().unwrap().iter().any(|u| u.name == "ntrtest1" && u.hidden_on_logon));
-    um::hide_on_logon("ntrtest1", false).unwrap();
-    assert!(um::create_user("ntrtest1", "x", false).is_err(), "doublon refusé");
-    um::delete_user("ntrtest1").unwrap();
-    assert!(!um::list_users().unwrap().iter().any(|u| u.name == "ntrtest1"));
+    um::set_full_name("ntrtesté1", "Élodie Noël").unwrap();
+    um::set_privilege("ntrtesté1", "admin").unwrap();
+    assert!(um::list_users().unwrap().iter().any(|u| u.name == "ntrtesté1" && u.is_admin));
+    um::set_privilege("ntrtesté1", "standard").unwrap();
+    assert!(um::list_users().unwrap().iter().any(|u| u.name == "ntrtesté1" && !u.is_admin));
+    um::set_password("ntrtesté1", "Autre-Pass-67890").unwrap();
+    um::hide_on_logon("ntrtesté1", true).unwrap();
+    assert!(um::list_users().unwrap().iter().any(|u| u.name == "ntrtesté1" && u.hidden_on_logon));
+    um::hide_on_logon("ntrtesté1", false).unwrap();
+    assert!(um::create_user("ntrtesté1", "x", false).is_err(), "doublon refusé");
+    um::delete_user("ntrtesté1").unwrap();
+    assert!(!um::list_users().unwrap().iter().any(|u| u.name == "ntrtesté1"));
 }
 
 #[test]
 #[ignore]
 fn sandbox_profile_repair_and_rollback() {
     sandbox_only();
-    um::create_user("ntrprof", "Tmp-Pass-12345", false).unwrap();
-    let sid = sid_of("ntrprof");
-    let dir = repair::create_profile(&sid, "ntrprof").expect("CreateProfile");
-    let keep = dir.join("Documents").join("garde.txt");
+    um::create_user("Hélène Ntr", "Tmp-Pass-12345", false).unwrap();
+    let sid = sid_of("Hélène Ntr");
+    let dir = repair::create_profile(&sid, "Hélène Ntr").expect("CreateProfile");
+    let keep = dir.join("Documents").join("Été à Noël.txt");
     fs::create_dir_all(keep.parent().unwrap()).unwrap();
     fs::write(&keep, b"important").unwrap();
     let pk = dir.join(r"AppData\Local\Packages\x\a.txt");
@@ -53,7 +53,7 @@ fn sandbox_profile_repair_and_rollback() {
     let mut log = vec![];
     let rep = repair::repair_profile_with(&RepairOptions { sid: sid.clone(), keep_packages: false, keep_windows: false }, &mut |m| log.push(m.to_string())).expect("réparation");
     assert!(rep.copied_ok, "robocopy {}: {:?}", rep.robocopy_code, rep.log);
-    assert_eq!(fs::read(dir.join(r"Documents\garde.txt")).unwrap(), b"important", "données recopiées");
+    assert_eq!(fs::read(dir.join(r"Documents\Été à Noël.txt")).unwrap(), b"important", "données recopiées");
     assert!(!dir.join(r"AppData\Local\Packages\x\a.txt").exists(), "Packages exclu par défaut");
     assert!(Path::new(&rep.old_dir_backup).join("Documents").is_dir(), "ancien dossier conservé");
     assert!(dir.join("NTUSER.DAT").is_file(), "ruche neuve");
@@ -62,12 +62,12 @@ fn sandbox_profile_repair_and_rollback() {
 
     let msg = repair::rollback(&rep.id).expect("rollback");
     assert!(msg.contains("restauré"));
-    assert_eq!(fs::read(dir.join(r"Documents\garde.txt")).unwrap(), b"important");
+    assert_eq!(fs::read(dir.join(r"Documents\Été à Noël.txt")).unwrap(), b"important");
     assert!(dir.join(r"AppData\Local\Packages\x\a.txt").exists(), "ancien profil complet restauré");
 
     // Garde-fous
     assert!(repair::repair_profile_with(&RepairOptions { sid: "S-1-5-21-1 & calc".into(), keep_packages: false, keep_windows: false }, &mut |_| {}).is_err());
-    um::delete_user("ntrprof").unwrap();
+    um::delete_user("Hélène Ntr").unwrap();
 }
 
 #[test]
