@@ -6,7 +6,7 @@
   ![Stack](https://img.shields.io/badge/stack-Tauri%20v2%20%2B%20Rust%20%2B%20Vue%203-purple)
   ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-informational)
   ![Language](https://img.shields.io/badge/language-Rust%20%2B%20TypeScript-orange)
-  ![License](https://img.shields.io/badge/licence-MIT-green)
+  ![License](https://img.shields.io/badge/licence-tous%20droits%20r%C3%A9serv%C3%A9s-red)
 </div>
 
 ---
@@ -310,4 +310,4 @@ NiTriTe/
 
 ## 📝 Licence
 
-MIT — © 2026 Heiphaistos
+© 2026 Heiphaistos. Tous droits réservés : copie, modification et redistribution interdites sans accord écrit. Voir [LICENSE](LICENSE).

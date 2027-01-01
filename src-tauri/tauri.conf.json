@@ -41,7 +41,7 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
-    "resources": [],
+    "resources": { "../THIRD-PARTY.md": "THIRD-PARTY.md" },
     "windows": {
       "nsis": {
         "installMode": "perMachine",
